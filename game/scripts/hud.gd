@@ -154,16 +154,18 @@ func _draw() -> void:
 	_heart(hc, hr * 1.18, CARD); _heart(hc, hr, Color(0.35, 0.10, 0.10)); _heart(hc, hr, Color("f0464f"), 1.0 - _health)
 	# toasts
 	var cx := size.x * 0.5; var ty := s.position.y + s.size.y * (0.27 if size.x < size.y else 0.25)
+	var shout := _toast_t < 1.9 or _note_t < 2.2
+	for f in _floats:
+		var c: Camera3D = game.cam
+		if c.is_position_behind(f.p): continue
+		var p := c.unproject_position(f.p) + Vector2(f.x * k, -70.0 * k * (1.0 - pow(1.0 - f.a, 2.0)))
+		if shout and absf(p.y - ty - 10 * k) < 85 * k: continue   # never scribble over the big news
+		_text(big, f.t, p, 27 * k * (0.7 + 0.3 * smoothstep(0.0, 0.12, f.a)), Color(f.c, 1.0 - smoothstep(0.6, 1.0, f.a)), 5 * k, 1)
 	if _toast_t < 1.9:
 		var g := _toast_t; var pop := 1.0 + 0.55 * exp(-g * 9.0) * cos(g * 26.0); var al := 1.0 - smoothstep(1.45, 1.9, g)
 		var px := minf(78.0 * k, size.x / maxf(_toast.length(), 6) * 1.55)
 		draw_set_transform(Vector2(cx, ty), sin(g * 9.0) * 0.03 * exp(-g * 3.0), Vector2.ONE * pop); _text(big, _toast, Vector2.ZERO, px, Color(GOLD, al), 9 * k, 1); draw_set_transform(Vector2.ZERO)
 	if _note_t < 2.2: var al := smoothstep(0.0, 0.15, _note_t) * (1.0 - smoothstep(1.8, 2.2, _note_t)); _text(txt, _note, Vector2(cx, ty + 48 * k), 30 * k, Color(CREAM, al), 6 * k, 1)
-	for f in _floats:
-		var c: Camera3D = game.cam
-		if c.is_position_behind(f.p): continue
-		var p := c.unproject_position(f.p) + Vector2(f.x * k, -70.0 * k * (1.0 - pow(1.0 - f.a, 2.0)))
-		_text(big, f.t, p, 27 * k * (0.7 + 0.3 * smoothstep(0.0, 0.12, f.a)), Color(f.c, 1.0 - smoothstep(0.6, 1.0, f.a)), 5 * k, 1)
 	if hurt > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(0.9, 0.1, 0.05, 0.16 * hurt))
 	if pad_used: return
 	# touch controls

@@ -10,12 +10,14 @@ var env: Environment
 var grass: Array[MultiMeshInstance3D] = []
 var parts := {}
 var prop_mat: ShaderMaterial
+var scenery_mat: ShaderMaterial
 var noise: Texture2D
 
 func _init() -> void:
 	parts = load("res://assets/props/props.res").get_meta("parts")
 	noise = load("res://assets/textures/noise.png")
 	prop_mat = ShaderMaterial.new(); prop_mat.shader = load("res://shaders/prop.gdshader")
+	scenery_mat = ShaderMaterial.new(); scenery_mat.shader = load("res://shaders/scenery.gdshader")
 
 func mat(path: String, blobs := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load(path); m.set_shader_parameter("noise", noise)
@@ -109,7 +111,7 @@ func prop(kind: String, at: Vector3, sc: float, rot := 0.0, m: Material = null) 
 func _tree(p: Vector2, s: float, rng: RandomNumberGenerator, solid := true) -> void:
 	var rot := rng.randf() * TAU
 	var far := "" if solid else "_far"
-	var t := prop("trunk" + far, Vector3(p.x, 0, p.y), s, rot)
+	var t := prop("trunk" + far, Vector3(p.x, 0, p.y), s, rot, scenery_mat if solid else null)
 	var lm := mat("res://shaders/leaves.gdshader")
 	var hue := rng.randf()
 	lm.set_shader_parameter("light_", Color(0.42, 0.56, 0.14).lerp(Color(0.66, 0.62, 0.18), hue * 0.7)); lm.set_shader_parameter("dark", Color(0.09, 0.19, 0.05).lerp(Color(0.16, 0.20, 0.05), hue))
@@ -128,10 +130,10 @@ func _scenery(rng: RandomNumberGenerator) -> void:
 		var q := Vector2.from_angle(a) * rng.randf_range(28.4, 31.0)
 		prop("bush", Vector3(q.x, -0.1, q.y), rng.randf_range(1.6, 3.1), rng.randf() * TAU, lm)
 	for d in [["rock_a", 7.8, 6.2, 0.62], ["rock_b", 8.7, 5.4, 0.36], ["rock_b", -7.5, 3.4, 0.75], ["rock_a", 3.5, -8.4, 1.05], ["rock_b", 4.9, -7.9, 0.45], ["rock_a", -17.0, -3.5, 1.7], ["rock_b", 19.0, -1.5, 1.35], ["rock_a", -4.0, 18.5, 1.25], ["rock_b", 8.0, 19.5, 0.9]]:
-		var r := prop(d[0], Vector3(d[1], d[3] * 0.38, d[2]), d[3], rng.randf() * TAU)
+		var r := prop(d[0], Vector3(d[1], d[3] * 0.38, d[2]), d[3], rng.randf() * TAU, scenery_mat)
 		solids.append({"node": r, "r": 0.88 * d[3], "kind": "rock", "vel": Vector2.ZERO, "h": d[3]})
 	for d in [[-6.0, -4.9, 0.55], [10.5, -4.5, 0.8], [-14.5, -13.0, 1.0]]:
-		var r := prop("stump", Vector3(d[0], d[2] * 0.80, d[1]), d[2], rng.randf() * TAU)
+		var r := prop("stump", Vector3(d[0], d[2] * 0.80, d[1]), d[2], rng.randf() * TAU, scenery_mat)
 		solids.append({"node": r, "r": 0.86 * d[2], "kind": "stump", "vel": Vector2.ZERO, "h": d[2]})
 
 func _process(dt: float) -> void:
