@@ -13,7 +13,7 @@ float crease(vec2 p) { return textureLod(noise, p * 0.055, 1.0).r * 0.7 + textur
 void vertex() {
 	lp = VERTEX.xz;
 	vec2 e = smoothstep(size * 0.5 - 0.5, size * 0.5, abs(lp));
-	VERTEX.y += (crease(lp) - 0.5) * 0.035 + max(e.x, e.y) * 0.03 * sin(lp.x * 4.0 + lp.y * 3.0);
+	VERTEX.y += (crease(lp) - 1.0) * 0.010 + max(e.x, e.y) * 0.02 * max(sin(lp.x * 4.0 + lp.y * 3.0), 0.0);
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {

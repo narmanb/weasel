@@ -319,7 +319,7 @@ func _camera(dt: float) -> void:
 		cam_yaw += diff * clampf(1.0 - absf(diff) / PI, 0.0, 1.0) * dt * 0.75
 	var want := w.unit_at(w.size_shown) * lerpf(47.0, 37.0, w.fat) * (1.10 if w.sprint else 1.0)
 	cam.fov = 42.0 if aspect >= 1.0 else 58.0
-	if aspect < 1.0: want *= lerpf(1.0, 1.18, clampf((1.0 - aspect) / 0.5, 0.0, 1.0))
+	if aspect < 1.0: want *= lerpf(1.0, lerpf(1.10, 1.50, w.fat), clampf((1.0 - aspect) / 0.5, 0.0, 1.0))
 	cam_dist += (want - cam_dist) * (1.0 - exp(-dt * 2.6))
 	var ahead := Vector3(w.vel.x, 0, w.vel.y) * 0.16
 	var goal := w.node_pos(38) * 0.65 + w.head_pos() * 0.35 + ahead

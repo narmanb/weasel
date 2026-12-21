@@ -91,6 +91,10 @@ var ear := Vector2.ZERO
 var ear_v := Vector2.ZERO
 var ear_twitch := 3.0
 var sniff := 0.0
+var idle := 0.0
+var stand := 0.0                # periscope: up on the hind legs for a look around
+var stand_v := 0.0
+var glance := 0.0
 
 var skin_mat: ShaderMaterial
 var fur_mat: ShaderMaterial
@@ -551,6 +555,7 @@ func _pose(dt: float) -> void:
 		var side := Vector3(f2.y, 0, -f2.x)
 		p += side * waddle * unit * girth * 0.075 * sin(ph - t * 2.7) * (1.0 - 0.55 * neck)
 		pts[i] = p - o
+	if stand > 0.01: _rear_up()
 	for i in TAIL: pts[i] = tail_p[i] - o
 	# head
 	var hf := forward()
@@ -582,6 +587,18 @@ func _pose(dt: float) -> void:
 		quats[i] = q
 		last = q
 	_pose_legs(ph, run)
+
+func _rear_up() -> void:
+	# lift everything ahead of the hips; the fatter he is, the less far he gets
+	var from := TAIL + 9
+	var amt := stand * lerpf(1.22, 0.46, smoothstep(0.0, 0.7, fat)) + (sin(time * 7.0) * 0.02 * fat * stand)
+	var was := pts.duplicate()
+	for i in range(from + 1, HEAD + 1):
+		var t := (i - from) / float(HEAD - from)
+		var ang := amt * smoothstep(0.0, 0.45, t) * (1.0 - 0.45 * smoothstep(0.75, 1.0, t))
+		var seg := was[i] - was[i - 1]
+		var side := Vector3.UP.cross(Vector3(seg.x, 0, seg.z)).normalized()
+		pts[i] = pts[i - 1] + seg.rotated(side, -ang)
 
 func _leg_basis(d: Vector3, pole: Vector3) -> Basis:
 	var y := d.normalized()
@@ -625,11 +642,16 @@ func _pose_legs(ph: float, run: float) -> void:
 			travel = -cos(k * PI)
 			lift = sin(k * PI)
 		var stance := lerpf(p0.x - h0.x, 0.75, fat)
+		var pitch_extra := 0.0
 		var home := Vector3(hip.x, ground, hip.z) + s * stance * unit + f * unit * ((p0.z - h0.z) + (0.35 * fat if is_front else -0.15 * fat))
 		var paw := home + mdir * travel * amp * ls * lerpf(0.95, 1.35, lean)
 		paw.y = ground - global_position.y + 0.17 * ls * (1.0 + 0.2 * fat) + lift * amp * ls * lerpf(0.55, 0.75, lean) + hop
+		if is_front and stand > 0.02:                     # paws dangle politely in front of the chest
+			var hang := hip + f * unit * lerpf(0.75, 1.1, fat) + s * unit * 0.12 + Vector3.DOWN * unit * (1.15 + 0.06 * sin(time * 2.3 + id))
+			paw = paw.lerp(hang, smoothstep(0.05, 0.6, stand)); pitch_extra = -1.1 * stand
 		if stun > 0.0 or hop > unit * 0.6: paw += (s * 0.5 + f * (0.5 if is_front else -0.5)) * ls * 0.8
 		var pitch := -lift * amp * 0.7 + (0.45 * amp * maxf(-travel - 0.4, 0.0) if cyc < duty else 0.0) * -1.0
+		pitch += pitch_extra
 		var splay := s * 0.35 * fat
 		var toe := (f + splay).normalized()
 		var pd := (toe * cos(pitch) + Vector3.UP * sin(pitch)).normalized()
@@ -676,6 +698,14 @@ func _step_face(dt: float) -> void:
 	var reach_yaw := clampf(yaw_rate * 0.07, -0.45, 0.45)
 	var reach_pitch := -0.10
 	var want_lunge := 0.0
+	# bored? up he goes
+	idle = idle + dt if speed < cruise() * 0.04 and steer.length() < 0.05 and stun <= 0.0 else 0.0
+	var up := 1.0 if idle > 3.2 and fmod(idle - 3.2, 9.5) < 5.2 else 0.0
+	stand_v += ((up - stand) * lerpf(70.0, 26.0, fat) - stand_v * lerpf(11.0, 6.0, fat)) * dt * (1.0 if idle > 0.0 else 3.5)
+	stand = clampf(stand + stand_v * dt, 0.0, 1.25)
+	glance = lerpf(glance, sin(idle * 1.15) * signf(sin(idle * 0.47)) * 0.75 if idle > 1.2 else 0.0, 1.0 - exp(-dt * 7.0))
+	reach_yaw += glance
+	reach_pitch += 0.12 * stand
 	jaw_target = 0.0
 	if snap_target != null and is_instance_valid(snap_target):
 		var to := snap_target.global_position - head_pos()
@@ -762,7 +792,7 @@ func _upload() -> void:
 		var m := eye_mats[e]
 		m.set_shader_parameter("lid_top", top)
 		m.set_shader_parameter("lid_bottom", bot)
-		m.set_shader_parameter("slant", mood_angry * 0.55 - mood_scared * 0.35 - 0.05)
+		m.set_shader_parameter("slant", mood_angry * 0.55 - mood_scared * 0.35 - 0.13)
 		m.set_shader_parameter("smile", happy * 0.75 * (1.0 - mood_angry))
 		m.set_shader_parameter("look", look)
 		m.set_shader_parameter("pupil", 0.62 + mood_scared * 0.2 + (0.12 if snap_target else 0.0))

@@ -46,11 +46,11 @@ func _light() -> void:
 
 func _ground() -> void:
 	var g := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2(400, 400); g.mesh = p
-	g.material_override = mat("res://shaders/ground.gdshader", true); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(g)
+	g.material_override = mat("res://shaders/ground.gdshader", true); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.position.y = -0.022; add_child(g)
 	for b in [[Vector2(0, 0), Vector2(13, 9.6), 0.22, Color(0.70, 0.07, 0.07)], [Vector2(-12.5, 10.5), Vector2(8.5, 6.5), -0.5, Color(0.12, 0.32, 0.62)]]:
 		var m := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = b[1]; q.subdivide_width = 40; q.subdivide_depth = 30; m.mesh = q
 		var bm := mat("res://shaders/blanket.gdshader", true); bm.set_shader_parameter("size", b[1]); bm.set_shader_parameter("red", b[3]); m.material_override = bm
-		m.position = Vector3(b[0].x, 0.028, b[0].y); m.rotation.y = b[2]; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
+		m.position = Vector3(b[0].x, 0.004, b[0].y); m.rotation.y = b[2]; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
 		blankets.append([b[0], b[1] * 0.5, b[2]])
 
 var blankets := []
@@ -66,7 +66,7 @@ func _tuft() -> ArrayMesh:
 	var i := 0
 	for b in 6:
 		var a := rng.randf() * TAU; var off := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.05, 0.85)
-		var f := Vector3(cos(a * 1.7), 0, sin(a * 1.7)); var s := f.cross(Vector3.UP); var h := rng.randf_range(0.6, 1.15); var w := rng.randf_range(0.085, 0.13)
+		var f := Vector3(cos(a * 1.7), 0, sin(a * 1.7)); var s := f.cross(Vector3.UP); var h := rng.randf_range(0.6, 1.15); var w := rng.randf_range(0.060, 0.095)
 		var lean := rng.randf_range(0.15, 0.55)
 		for k in 2:
 			var t := k * 0.52; var c := off + Vector3.UP * t * h + f * lean * t * t
@@ -85,7 +85,7 @@ func _grass(rng: RandomNumberGenerator) -> void:
 			var o := Vector2(cx, cz) * C; var mid := o + Vector2.ONE * C * 0.5
 			if mid.length() > 35.0: continue
 			var xf: Array[Transform3D] = []
-			for i in 400:
+			for i in 480:
 				var p := o + Vector2(rng.randf(), rng.randf()) * C
 				if on_blanket(p, 0.02): continue
 				var out := smoothstep(16.0, 30.0, p.length())
@@ -113,6 +113,7 @@ func _tree(p: Vector2, s: float, rng: RandomNumberGenerator, solid := true) -> v
 	var hue := rng.randf()
 	lm.set_shader_parameter("light_", Color(0.42, 0.56, 0.14).lerp(Color(0.66, 0.62, 0.18), hue * 0.7)); lm.set_shader_parameter("dark", Color(0.09, 0.19, 0.05).lerp(Color(0.16, 0.20, 0.05), hue))
 	var c := MeshInstance3D.new(); c.mesh = parts["crown"]; c.material_override = lm; t.add_child(c)
+	if not solid: c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if solid: solids.append({"node": t, "r": 0.46 * s, "kind": "tree", "leaves": lm, "shake": 0.0, "vel": Vector2.ZERO, "h": 9.0})
 
 func _scenery(rng: RandomNumberGenerator) -> void:
