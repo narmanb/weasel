@@ -35,7 +35,7 @@ const CARD := Color(0.20, 0.12, 0.08, 0.72)
 const GOLD := Color("ffc53d")
 
 func _ready() -> void:
-	set_anchors_preset(PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_build_panel()
 	resized.connect(_layout); get_viewport().size_changed.connect(_layout); _layout()

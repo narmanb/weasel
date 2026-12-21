@@ -11,8 +11,8 @@ uniform float fur_density = 1.30;    // strand tiles per sculpt unit
 uniform float strand_grow = 0.0;    // coat gets longer on a fat body
 uniform float comb = 1.0;
 uniform vec3 wind = vec3(0.0);
-uniform vec3 col_back : source_color = vec3(0.40, 0.235, 0.135);
-uniform vec3 col_tip : source_color = vec3(0.88, 0.65, 0.42);
+uniform vec3 col_back : source_color = vec3(0.52, 0.325, 0.195);
+uniform vec3 col_tip : source_color = vec3(0.95, 0.75, 0.53);
 uniform vec3 col_belly : source_color = vec3(1.0, 0.95, 0.85);
 uniform vec3 col_dark : source_color = vec3(0.085, 0.045, 0.030);
 uniform vec3 col_nose : source_color = vec3(0.30, 0.13, 0.12);
@@ -60,7 +60,8 @@ void vertex() {
 	vec3 hip = vec3(p.x > 0.0 ? 0.6 : -0.6, -0.35, g.leg < 2 ? 6.05 : 1.30);
 	vec3 leg_f = vec3(hip.xy * gx, (hip.z - HEAD_Z) * stretch) + (p - hip);
 	float big = 1.0 + strand_grow * (1.0 - g.w_head) * (1.0 - g.w_leg) * smoothstep(-0.5, 1.0, p.z);
-	v_fur = mix(body_f, leg_f, g.w_leg) * fur_density;
+	// hair lies along the comb: stretch each strand's footprint that way
+	v_fur = mix(body_f * vec3(1.0, 1.0, 0.52), leg_f * vec3(1.0, 0.55, 1.0), g.w_leg) * fur_density * 1.12;
 	len *= big;
 	v_fine = smoothstep(0.75, 0.30, CUSTOM0.w);
 	// broad tufts so the coat reads as clumps, not a uniform pile
@@ -83,7 +84,7 @@ void fragment() {
 	float h = v_misc.x;
 	vec2 st = texture(strands, v_fur).rg;
 	if (v_fine > 0.01) st = mix(st, texture(strands, v_fur * 2.3 + 0.37).rg, v_fine);
-	vec2 tuft = texture(strands, v_fur * 0.27 + vec3(0.13, 0.41, 0.77)).rg;     // clumps of hair
+	vec2 tuft = texture(strands, v_fur * vec3(0.33, 0.33, 0.24) + vec3(0.13, 0.41, 0.77)).rg;     // clumps of hair
 	float tf = mix(tuft.x * 1.9, 0.75, v_fine);
 	float skin = smoothstep(0.3, 0.6, v_mask.z);
 	float a = 1.0;
@@ -102,14 +103,14 @@ void fragment() {
 	float belly = smoothstep(0.40, 0.60, v_mask.x + jitter * 0.36 + (tuft.y - 0.5) * 0.30 + 0.06 * v_misc.w);
 	float dark = smoothstep(0.05, 0.95, v_mask.y + jitter * 0.30 * h);
 	float tip = smoothstep(0.25, 1.0, h);
-	vec3 back = mix(col_back, col_tip, tip * (0.12 + 0.42 * st.y + 0.42 * clamp(tf, 0.0, 1.0)));
+	vec3 back = mix(col_back, col_tip, tip * (0.20 + 0.42 * st.y + 0.30 * clamp(tf, 0.0, 1.0)));
 	back = mix(back, back * vec3(1.10, 0.92, 0.80), tuft.y * 0.6);
 	vec3 bel = mix(col_belly * vec3(0.80, 0.66, 0.52), col_belly, 0.35 + 0.65 * tip);
 	vec3 col = mix(back, bel, belly);
 	col = mix(col, mix(col_dark, col_dark * 2.2, tip * st.y), dark);
-	col *= (0.92 + 0.20 * jitter) * mix(0.80, 1.06, clamp(tf, 0.0, 1.0));
+	col *= (0.92 + 0.20 * jitter) * mix(0.86, 1.05, clamp(tf, 0.0, 1.0));
 	// light dies off towards the roots, in the creases and in the tucked-away places
-	float root = mix(0.30, 1.0, pow(h, 0.75));
+	float root = mix(0.38, 1.0, pow(h, 0.70));
 	float occ = root * mix(1.0, 0.58, v_misc.y) * mix(0.35, 1.0, v_misc.z);
 	vec3 pinkc = mix(col_nose, col_mouth, v_mask.w);
 	col = mix(col * mix(vec3(0.62, 0.42, 0.34), vec3(1.0), occ) * mix(0.45, 1.0, occ), pinkc * mix(0.35, 1.0, v_misc.z), skin);

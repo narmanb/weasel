@@ -64,9 +64,9 @@ float roll_height(float ph, vec2 dir, out float crease) {
 	float x = p - c;
 	float f = 1.0 - 2.0 * abs(x);
 	float side = dir.x > 0.0 ? 0.0 : 17.0;
-	float reach = mix(-0.05, 0.86, h11(c * 1.7 + side));
+	float reach = mix(-0.12, 1.02, h11(c * 1.7 + side));
 	float hold = 1.0 - smoothstep(reach - 0.45, reach + 0.26, dir.y);
-	float deep = hold * mix(0.78, 1.0, h11(c + 5.0));
+	float deep = hold * mix(0.78, 1.0, h11(c + 5.0)) * mix(1.0, 0.45, smoothstep(0.1, 0.95, dir.y));
 	float body = mix(roll_size(c - 1.0), roll_size(c), smoothstep(-0.42, 0.42, x));
 	float cut = deep * pow(f, 3.0);
 	crease = deep * pow(f, 9.0);

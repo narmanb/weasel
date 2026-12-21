@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode cull_back;
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 lush : source_color = vec3(0.29, 0.42, 0.12);
-uniform vec3 dry : source_color = vec3(0.52, 0.53, 0.20);
+uniform vec3 lush : source_color = vec3(0.25, 0.37, 0.12);
+uniform vec3 dry : source_color = vec3(0.44, 0.46, 0.20);
 uniform vec3 soil : source_color = vec3(0.36, 0.25, 0.15);
 uniform vec4 blob[12];
 varying vec3 wp;

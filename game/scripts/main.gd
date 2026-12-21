@@ -173,7 +173,7 @@ func _burst(at: Vector3, col: Color, rel: float) -> void:
 	c.global_position = at; c.color = col; c.scale_amount_min = u * 0.08 * (0.7 + rel * 0.4); c.scale_amount_max = u * 0.26 * (0.7 + rel * 0.4)
 	c.initial_velocity_min = u * 7.0; c.initial_velocity_max = u * 20.0; c.gravity = Vector3.DOWN * u * 85.0; c.restart()
 
-func _puff(at: Vector3, n: int, s: float, col := Color(0.93, 0.87, 0.72, 0.5)) -> void:
+func _puff(at: Vector3, n: int, s: float, col := Color(0.86, 0.78, 0.60, 0.45)) -> void:
 	var c := puffs[pi_]; pi_ = (pi_ + 1) % puffs.size()
 	c.global_position = at; c.amount = n; c.color = col; c.scale_amount_min = s * 0.7; c.scale_amount_max = s * 1.4; c.initial_velocity_min = s * 0.8; c.initial_velocity_max = s * 3.2; c.gravity = Vector3.UP * s * 0.8; c.restart()
 
@@ -186,7 +186,7 @@ func _on_step(p: float) -> void:
 	if weasel.speed > weasel.cruise() * 0.5:
 		var i := Weasel.TAIL + (5 if steps % 2 == 0 else 28)
 		var at := weasel.node_pos(i); at.y = 0.06
-		if not garden.on_blanket(Vector2(at.x, at.z)): _puff(at, 4, weasel.radius() * 0.55 * p)
+		if not garden.on_blanket(Vector2(at.x, at.z)): _puff(at, 5, weasel.radius() * 1.1 * p, Color(0.80, 0.72, 0.52, 0.30))
 	if hud.footstep_rumble: buzz(int(8 + 14 * p))
 	shake = maxf(shake, 0.05 * p)
 

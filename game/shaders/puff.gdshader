@@ -12,6 +12,6 @@ void vertex() {
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0; float r = length(p);
 	float n = texture(noise, UV * 0.22 + seed).r;
-	float a = smoothstep(1.0, 0.25, r + (n - 0.5) * 0.9);
+	float a = smoothstep(0.95, 0.0, r + (n - 0.5) * 0.7) * 0.75;
 	ALBEDO = tint * (0.86 + 0.24 * smoothstep(0.6, -0.6, p.y)) * COLOR.rgb; ALPHA = a * COLOR.a;
 }

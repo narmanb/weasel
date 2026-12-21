@@ -140,7 +140,7 @@ def trunk(p):
     q = np.stack([x - .10 * np.sin(y * .9), y, z - .08 * np.sin(y * 1.2 + 1)], -1); th = np.arctan2(q[..., 2], q[..., 0]); r = np.sqrt(q[..., 0] ** 2 + q[..., 2] ** 2); base = sat((.9 - y) / 1.1)
     R = .30 - .045 * y + .28 * base ** 2 * (.8 + .5 * np.cos(th * 5)) + .016 * np.sin(th * 9 + 2 * np.sin(y * 3)); d = smax(smax((r - R) * .75, y - 3.6, .1), -y - .15, .02)
     for a, y0 in [(0.4, 1.9), (2.4, 2.2), (4.5, 1.7)]: d = smin(d, capsule(q, (0, y0, 0), (1.1 * np.cos(a), y0 + 1.1, 1.1 * np.sin(a)), .15, .08), .15)
-    c = cmix(C('4f3726', .1), C('8b6a4b', .1), sat(.5 + .5 * np.sin(th * 9 + 2 * np.sin(y * 3)) + .35 * noise(p, 5))); return F().add(d, cmix(c, C('71923c', .05), sstep(.25, .6, fbm(p, 1.6, 2) + .5 * base)))
+    c = cmix(C('4f3726', .1), C('8b6a4b', .1), sat(.5 + .5 * np.sin(th * 9 + 2 * np.sin(y * 3)) + .35 * noise(p, 5))); return F().add(d, cmix(c, C('71923c', .05), sstep(.45, .8, fbm(p, 2.6, 2) + .35 * base) * .8))
 
 B = 1.3
 JOBS = {  # name: (fn, lo, hi, step, verts)
@@ -176,7 +176,7 @@ if __name__ == '__main__':
     with open(out, 'wb') as fh:
         L = [(n, p, nr, None, c, t) for n, p, nr, c, t in R]
         crown = [(0, 3.6, 0, 1.15), (.95, 3.1, .3, .85), (-.85, 3.2, -.35, .9), (.15, 3.0, -.95, .8), (-.2, 3.05, .95, .85), (.3, 4.4, .1, .75), (-.5, 4.1, .4, .7)]
-        L.append(('crown',) + foliage(1, crown, 1500, .20)); bush = [(0, .45, 0, .62), (.55, .36, .15, .45), (-.5, .38, -.1, .48), (.1, .34, .5, .42), (-.1, .36, -.5, .42)]; L.append(('bush',) + foliage(2, bush, 700, .115))
+        L.append(('crown',) + foliage(1, crown, 1700, .27)); bush = [(0, .45, 0, .62), (.55, .36, .15, .45), (-.5, .38, -.1, .48), (.1, .34, .5, .42), (-.1, .36, -.5, .42)]; L.append(('bush',) + foliage(2, bush, 750, .135))
         fh.write(struct.pack('<i', len(L)))
         for n, p, nr, uv, c, t in L:
             fh.write(n.encode().ljust(16, b'\0') + struct.pack('<iii', len(p), len(t), uv is not None)); fh.write(p.astype(np.float32).tobytes() + nr.tobytes() + c.tobytes() + (uv.tobytes() if uv is not None else b'') + t.tobytes())

@@ -15,7 +15,7 @@ const TRUNK := 39
 const HEAD := TAIL + TRUNK      # node index of the head joint
 const HEAD_Z := 8.4
 const TAIL_LEN := 5.4
-const ROLLS := 8
+const ROLLS := 9
 const BASE_UNIT := 0.10
 
 const TIERS := ["Lean", "Snacky", "Chunky", "Chonky", "Absolute Unit", "Mega Chonk", "Chonkosaurus"]
@@ -187,7 +187,7 @@ func _ready() -> void:
 
 static func _girth_profile(z: float) -> float:
 	# where the fat lives: spread all along the body, never one pot belly, never a skinny neck
-	var k := [[-5.4, 0.05], [-1.6, 0.10], [-0.7, 0.34], [0.0, 0.70], [0.9, 1.02], [1.8, 1.10], [3.3, 0.94], [4.6, 1.02], [5.8, 1.06], [6.7, 0.90], [7.4, 0.70], [8.0, 0.46], [8.4, 0.31], [9.0, 0.20], [10.0, 0.15]]
+	var k := [[-5.4, 0.05], [-1.4, 0.07], [-0.75, 0.22], [-0.25, 0.66], [0.15, 0.92], [0.9, 1.06], [1.8, 1.10], [3.3, 0.94], [4.6, 1.02], [5.8, 1.06], [6.7, 0.90], [7.4, 0.70], [8.0, 0.46], [8.4, 0.31], [9.0, 0.20], [10.0, 0.15]]
 	for i in k.size() - 1:
 		if z <= k[i + 1][0]:
 			var t := smoothstep(k[i][0], k[i + 1][0], z)
@@ -334,7 +334,7 @@ func place(at: Vector2, dir: float) -> void:
 
 func shift_rolls(amount: float) -> void:
 	for i in ROLLS:
-		roll_t[i] = (1.24 if i % 2 == 0 else 0.84) * (1.0 + randf_range(-0.20, 0.20) * amount)
+		roll_t[i] = (1.24 if i % 2 == 0 else 0.84) * (1.0 + randf_range(-0.30, 0.30) * amount)
 		roll_dt[i] = 1.0 + randf_range(-0.22, 0.22) * amount
 
 func _apply_size() -> void:
@@ -754,7 +754,7 @@ func _upload() -> void:
 	head.transform = hm
 	jaw_node.rotation.x = -(1.0 - jaw * 1.55) * 0.4189
 	var happy := clampf(mood_happy, 0.0, 1.0)
-	var open := lerpf(0.74, 0.60, fat) - mood_angry * 0.30 + mood_scared * 0.5 - happy * 0.10
+	var open := lerpf(0.76, 0.68, fat) - mood_angry * 0.30 + mood_scared * 0.5 - happy * 0.10
 	var shut := sin(clampf(blink, 0.0, 1.0) * PI)
 	var top := lerpf(open, -0.62, shut)
 	var bot := lerpf(-0.86 + fat * 0.12, -0.62, shut)

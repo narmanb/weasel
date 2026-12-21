@@ -31,14 +31,14 @@ func _light() -> void:
 	var sky := Sky.new(); sky.sky_material = mat("res://shaders/sky.gdshader"); sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.background_mode = Environment.BG_SKY; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.95
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.80
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.0; env.tonemap_white = 3.5
-	env.fog_enabled = true; env.fog_light_color = Color(0.93, 0.88, 0.74); env.fog_density = 0.0045; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.15
+	env.fog_enabled = true; env.fog_light_color = Color(0.93, 0.88, 0.74); env.fog_density = 0.0028; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.15
 	env.glow_enabled = true; env.glow_intensity = 0.45; env.glow_bloom = 0.03; env.glow_hdr_threshold = 1.05
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.03
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-47, 38, 0); sun.light_color = Color(1.0, 0.91, 0.75); sun.light_energy = 2.5
+	sun.rotation_degrees = Vector3(-47, 38, 0); sun.light_color = Color(1.0, 0.91, 0.75); sun.light_energy = 2.15
 	sun.shadow_enabled = true; sun.shadow_blur = 1.3; sun.shadow_opacity = 0.88
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits = false
@@ -47,7 +47,7 @@ func _light() -> void:
 func _ground() -> void:
 	var g := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2(400, 400); g.mesh = p
 	g.material_override = mat("res://shaders/ground.gdshader", true); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(g)
-	for b in [[Vector2(0, 0), Vector2(13, 9.6), 0.22, Color(0.78, 0.09, 0.09)], [Vector2(-12.5, 10.5), Vector2(8.5, 6.5), -0.5, Color(0.12, 0.32, 0.62)]]:
+	for b in [[Vector2(0, 0), Vector2(13, 9.6), 0.22, Color(0.70, 0.07, 0.07)], [Vector2(-12.5, 10.5), Vector2(8.5, 6.5), -0.5, Color(0.12, 0.32, 0.62)]]:
 		var m := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = b[1]; q.subdivide_width = 40; q.subdivide_depth = 30; m.mesh = q
 		var bm := mat("res://shaders/blanket.gdshader", true); bm.set_shader_parameter("size", b[1]); bm.set_shader_parameter("red", b[3]); m.material_override = bm
 		m.position = Vector3(b[0].x, 0.028, b[0].y); m.rotation.y = b[2]; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)

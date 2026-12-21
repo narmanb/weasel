@@ -48,8 +48,8 @@ void fragment() {
 	float line = smoothstep(0.10, 0.02, abs(d - 0.02));
 	vec3 lc = mix(lid_col, rim_col, clamp(line + smoothstep(0.5, 1.0, abs(p.x)) * 0.5, 0.0, 1.0));
 	ALBEDO = mix(col, lc, lid);
-	ROUGHNESS = mix(0.06, 0.8, lid);
-	SPECULAR = mix(0.65, 0.15, lid);
+	ROUGHNESS = mix(0.10, 0.8, lid);
+	SPECULAR = mix(0.22, 0.15, lid);
 	// painted catch-lights: the spark of life, whatever the lighting does
 	vec3 vn = normalize(NORMAL);
 	vec2 q = vn.xy;

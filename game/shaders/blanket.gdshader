@@ -3,9 +3,9 @@ render_mode cull_disabled;
 // Gingham picnic cloth: woven checks, soft creases, frayed fringe.
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 red : source_color = vec3(0.80, 0.10, 0.10);
-uniform vec3 white : source_color = vec3(0.98, 0.95, 0.88);
+uniform vec3 white : source_color = vec3(0.86, 0.81, 0.72);
 uniform vec2 size = vec2(12.0, 9.0);
-uniform float check = 0.62;
+uniform float check = 0.40;
 uniform vec4 blob[12];
 varying vec3 wp; varying vec2 lp;
 #include "contact.gdshaderinc"
