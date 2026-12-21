@@ -59,10 +59,12 @@ jobs:
           sed -i 's/^ *//' ~/.config/godot/editor_settings-${GODOT%.*}.tres
 
       - name: Import and smoke-test the game
+        shell: bash   # turns on pipefail, so a failing test isn't hidden by tee
         run: |
           godot --headless --path game --import 2>&1 | tee import.log
           timeout 120 godot --headless --path game --quit-after 300 2>&1 | tee run.log
-          ! grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR" import.log run.log
+          timeout 120 godot --headless --path game -s "$PWD/tools/test_input.gd" 2>&1 | tee input.log
+          ! grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR" import.log run.log input.log
 
       - name: Export APK
         env:

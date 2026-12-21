@@ -376,12 +376,15 @@ func _move(dt: float) -> void:
 	var want := steer if stun <= 0.0 else Vector2.ZERO
 	var mag := minf(want.length(), 1.0)
 	var old := yaw
+	var dig := 1.0   # brakes into hard turns, or he'd circle a snack forever just out of reach
 	if mag > 0.05:
 		var diff := wrapf(atan2(want.x, want.y) - yaw, -PI, PI)
 		var rate := turn_rate() * clampf(absf(diff) * 3.2, 0.0, 1.0)
 		yaw += clampf(diff, -rate * dt, rate * dt)
+		var off := maxf(absf(diff), absf(vel.angle_to(want)) if vel.length() > cruise() * 0.2 else 0.0)   # facing or skidding the wrong way
+		dig = lerpf(1.0, 0.28, smoothstep(0.5 if sprint else 0.7, 1.5, off))
 	yaw_rate = lerpf(yaw_rate, wrapf(yaw - old, -PI, PI) / maxf(dt, 1e-4), 1.0 - exp(-dt * 14.0))
-	var top := cruise() * (1.62 if sprint else 1.0) * mag
+	var top := cruise() * (1.62 if sprint else 1.0) * mag * dig
 	speed = move_toward(speed, top, cruise() * (4.5 if top > speed else 3.6) * dt)
 	var goal := forward() * speed
 	var grip := lerpf(22.0, 8.0, fat) * (0.45 if sprint else 1.0)   # momentum: fat + fast = drift
@@ -423,6 +426,11 @@ func bounce(normal: Vector2, power := 1.0) -> void:
 		jig_v[i] += Vector3(randf_range(-1, 1), 1.0, 0) * unit * girth * 3.0 * fat
 	mood_scared = 1.0
 	shift_rolls(0.6)
+
+## Nose met something soft: a ripple and a hiccup in his stride.
+func boop() -> void:
+	speed *= 0.8; vel *= 0.8
+	for i in range(HEAD - 10, HEAD + 1): pulse_v[i] += 0.7
 
 func _land(v: float) -> void:
 	for i in range(TAIL, HEAD + 1): pulse_v[i] += v * 0.07 * (0.2 + fat)

@@ -150,7 +150,7 @@ func _burp() -> void:
 
 func buzz(ms: int) -> void:
 	if OS.has_feature("mobile"): Input.vibrate_handheld(ms, 0.4)
-	for p in Input.get_connected_joypads(): Input.start_joy_vibration(p, 0.25, 0.15, ms / 1000.0)
+	for p in pads(): Input.start_joy_vibration(p, 0.25, 0.15, ms / 1000.0)
 
 # ----------------------------------------------------------------------------------- effects
 
@@ -208,15 +208,18 @@ func _process(dt: float) -> void:
 	_blobs()
 	_watch_fps(dt)
 
+## Its own function so tools/test_input.gd can plug in a pretend controller.
+func pads() -> Array[int]: return Input.get_connected_joypads()
+
 func _input_frame(dt: float) -> void:
 	var s := hud.stick
 	var look := hud.take_look()
 	var run := hud.sprinting
-	for p in Input.get_connected_joypads():
+	for p in pads():
 		var j := Vector2(Input.get_joy_axis(p, JOY_AXIS_LEFT_X), Input.get_joy_axis(p, JOY_AXIS_LEFT_Y))
 		if j.length() > 0.18: s = j * ((j.length() - 0.18) / 0.82 / j.length()); hud.pad_used = true
 		var d := Vector2(int(Input.is_joy_button_pressed(p, JOY_BUTTON_DPAD_RIGHT)) - int(Input.is_joy_button_pressed(p, JOY_BUTTON_DPAD_LEFT)), int(Input.is_joy_button_pressed(p, JOY_BUTTON_DPAD_DOWN)) - int(Input.is_joy_button_pressed(p, JOY_BUTTON_DPAD_UP)))
-		if d != Vector2.ZERO: s = d.normalized()
+		if d != Vector2.ZERO: s = d.normalized(); hud.pad_used = true
 		var r := Vector2(Input.get_joy_axis(p, JOY_AXIS_RIGHT_X), Input.get_joy_axis(p, JOY_AXIS_RIGHT_Y))
 		if r.length() > 0.2: look += r * dt * Vector2(2.6, 1.5)
 		if Input.get_joy_axis(p, JOY_AXIS_TRIGGER_RIGHT) > 0.35 or Input.is_joy_button_pressed(p, JOY_BUTTON_A) or Input.is_joy_button_pressed(p, JOY_BUTTON_RIGHT_SHOULDER): run = true
@@ -248,7 +251,7 @@ func _autopilot() -> void:
 		if q.length() < m: weasel.steer = (weasel.steer + q.normalized() * (1.0 - q.length() / m) * 2.5 + q.normalized().orthogonal() * 0.5).normalized()
 
 func _hunt(dt: float) -> void:
-	bite_wait -= dt
+	bite_wait -= dt; too_big_wait -= dt
 	var w := weasel
 	var m := w.head_pos() + w.head_basis.z * w.unit * 0.6
 	var fwd := w.forward()
@@ -256,7 +259,7 @@ func _hunt(dt: float) -> void:
 	for f in foods:
 		var c := f.center(); var to := c - m; to.y *= 0.4; var d := to.length() - f.r * 0.7
 		if not edible(f):
-			if d < w.unit * 0.9: _nudge(f, to)
+			if d < w.unit * 0.9: _nudge(f, Vector2(to.x, to.z).normalized(), w.unit * 0.9 - d)
 			continue
 		if d > w.unit * 4.6: continue
 		if d > w.unit * 1.2 and absf(fwd.angle_to(Vector2(to.x, to.z))) > 1.35: continue
@@ -266,14 +269,16 @@ func _hunt(dt: float) -> void:
 		bite_wait = 0.09
 		_eat(best); Sfx.play("snap", -9.0, lerpf(1.2, 0.8, w.fat)); w.snap_target = null
 
-func _nudge(f: Food, to: Vector3) -> void:
-	var n := Vector2(to.x, to.z).normalized()
-	var push := weasel.unit * 0.25
-	f.position += Vector3(n.x, 0, n.y) * push
-	too_big_wait -= get_process_delta_time()
+## Food he can't swallow yet gets shoved along by his nose and rolls off to one side. A soft bump, never a stop.
+func _nudge(f: Food, n: Vector2, over: float) -> void:
+	var off := n.rotated(-0.5 if n.cross(weasel.forward()) >= 0.0 else 0.5) * over * 0.9
+	var at := (Vector2(f.position.x, f.position.z) + off).limit_length(Garden.RADIUS - f.r)
+	f.position = Vector3(at.x, f.position.y, at.y)
+	weasel.chain[Weasel.TRUNK] -= n * over * 0.25
 	if f.bump <= 0.0:
-		f.bump = 1.0; weasel.bounce(-n, 0.55); Sfx.play("boing", -12.0, 1.4)
-		if too_big_wait <= 0.0: hud.note("Too big... for now"); too_big_wait = 0.3
+		f.bump = 1.0; weasel.boop(); Sfx.play("boing", -12.0, 1.4)
+		if too_big_wait <= 0.0: hud.note("Too big... for now"); too_big_wait = 2.5
+	f.bump = maxf(f.bump, 0.05)   # still touching: same bump
 
 func _collide(dt: float) -> void:
 	var w := weasel
