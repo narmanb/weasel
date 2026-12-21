@@ -31,3 +31,10 @@ lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/size.mobile=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
 environment/defaults/default_clear_color=Color(0.16, 0.1, 0.07, 1)
+
+[shader_globals]
+
+focus={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}

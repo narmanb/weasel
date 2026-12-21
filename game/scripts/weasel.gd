@@ -345,10 +345,13 @@ func _apply_size() -> void:
 
 # -------------------------------------------------------------------------------------- frame
 
-func _physics_process(dt: float) -> void:
-	step(dt)
+func advance(dt: float) -> void:
+	# small even steps keep the springs calm on slow and fast screens alike
+	dt = minf(dt, 0.06)
+	var n := ceili(dt * 70.0)
+	for i in n: step(dt / n, i == n - 1)
 
-func step(dt: float) -> void:
+func step(dt: float, draw := true) -> void:
 	time += dt
 	size_shown += (size - size_shown) * (1.0 - exp(-dt * 3.2))
 	_apply_size()
@@ -359,7 +362,7 @@ func step(dt: float) -> void:
 	_pose(dt)
 	_step_tail(dt)
 	_step_fat(dt)
-	_upload()
+	if draw: _upload()
 
 func cruise() -> float: return unit * lerpf(38.0, 25.0, fat)
 func turn_rate() -> float: return lerpf(9.0, 4.8, smoothstep(0.0, 0.8, fat)) * (0.62 if sprint else 1.0)

@@ -26,6 +26,7 @@ varying vec4 v_misc;     // layer height, crease, ao, clump
 varying vec3 v_flow;
 varying float v_bend;
 varying float v_fine;
+varying float v_shine;
 
 void vertex() {
 	Rig g;
@@ -96,6 +97,7 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.35;
 	ALPHA_ANTIALIASING_EDGE = 0.35;
 	ALPHA_TEXTURE_COORDINATE = v_fur.xy * 128.0;
+	v_shine = 0.35 + 1.1 * st.y * clamp(tf, 0.3, 1.0);
 	float jitter = st.y - 0.5;
 	float belly = smoothstep(0.40, 0.60, v_mask.x + jitter * 0.36 + (tuft.y - 0.5) * 0.30 + 0.06 * v_misc.w);
 	float dark = smoothstep(0.05, 0.95, v_mask.y + jitter * 0.30 * h);
@@ -141,8 +143,8 @@ void light() {
 	// two silky highlights that run along the coat
 	float tdh = dot(normalize(T + NORMAL * 0.10), H);
 	float tdh2 = dot(normalize(T - NORMAL * 0.18), H);
-	float s1 = pow(sqrt(max(1.0 - tdh * tdh, 0.0)), 90.0) * 0.16;
-	float s2 = pow(sqrt(max(1.0 - tdh2 * tdh2, 0.0)), 22.0) * 0.20;
+	float s1 = pow(sqrt(max(1.0 - tdh * tdh, 0.0)), 160.0) * 0.05 * v_shine;
+	float s2 = pow(sqrt(max(1.0 - tdh2 * tdh2, 0.0)), 30.0) * 0.17 * v_shine;
 	float gate = clamp(ndl * 2.0 + 0.3, 0.0, 1.0) * v_misc.x * (1.0 - v_misc.y * 0.8);
 	vec3 sf = lit * (vec3(s1) + s2 * ALBEDO * 2.2) * gate;
 	float wet = pow(max(dot(NORMAL, H), 0.0), 70.0) * 1.6 * step(0.0, ndl);
