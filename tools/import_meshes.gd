@@ -4,6 +4,7 @@ func _initialize() -> void:
 	var dir: String = OS.get_cmdline_user_args()[0]
 	var MB: GDScript = load("res://scripts/mesh_bin.gd")
 	ResourceSaver.save(MB.load_weasel(dir + "/weasel.bin"), "res://assets/weasel/weasel.res", ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(MB.load_weasel(dir + "/coat.bin"), "res://assets/weasel/coat.res", ResourceSaver.FLAG_COMPRESS)      # lighter copy for the fur layers
 	# teeth + tongue
 	var f := FileAccess.open(dir + "/mouth.bin", FileAccess.READ)
 	var parts := {}

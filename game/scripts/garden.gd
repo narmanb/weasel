@@ -108,11 +108,12 @@ func prop(kind: String, at: Vector3, sc: float, rot := 0.0, m: Material = null) 
 
 func _tree(p: Vector2, s: float, rng: RandomNumberGenerator, solid := true) -> void:
 	var rot := rng.randf() * TAU
-	var t := prop("trunk", Vector3(p.x, 0, p.y), s, rot)
+	var far := "" if solid else "_far"
+	var t := prop("trunk" + far, Vector3(p.x, 0, p.y), s, rot)
 	var lm := mat("res://shaders/leaves.gdshader")
 	var hue := rng.randf()
 	lm.set_shader_parameter("light_", Color(0.42, 0.56, 0.14).lerp(Color(0.66, 0.62, 0.18), hue * 0.7)); lm.set_shader_parameter("dark", Color(0.09, 0.19, 0.05).lerp(Color(0.16, 0.20, 0.05), hue))
-	var c := MeshInstance3D.new(); c.mesh = parts["crown"]; c.material_override = lm; t.add_child(c)
+	var c := MeshInstance3D.new(); c.mesh = parts["crown" + far]; c.material_override = lm; t.add_child(c)
 	if not solid: c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if solid: solids.append({"node": t, "r": 0.46 * s, "kind": "tree", "leaves": lm, "shake": 0.0, "vel": Vector2.ZERO, "h": 9.0})
 

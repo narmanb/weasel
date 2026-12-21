@@ -37,8 +37,8 @@ static func make(k: String, sc: float, g: Garden) -> Food:
 	f.kind = k; f.r = d.r * sc; f.home = g; f.speed = d.get("live", 0.0)
 	if k == "mouse":
 		if _coat == null:
-			_coat = MultiMesh.new(); _coat.transform_format = MultiMesh.TRANSFORM_3D; _coat.mesh = g.parts["mouse"]; _coat.instance_count = 9
-			for i in 9: _coat.set_instance_transform(i, Transform3D())
+			_coat = MultiMesh.new(); _coat.transform_format = MultiMesh.TRANSFORM_3D; _coat.mesh = g.parts["mouse"]; _coat.instance_count = 7
+			for i in 7: _coat.set_instance_transform(i, Transform3D())
 		var m := MultiMeshInstance3D.new(); m.multimesh = _coat
 		f.cmat = ShaderMaterial.new(); f.cmat.shader = load("res://shaders/critter.gdshader"); f.cmat.set_shader_parameter("strands", Weasel.strand_volume()); m.material_override = f.cmat; f.vis = m
 	else:

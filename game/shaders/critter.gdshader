@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_back, alpha_to_coverage, specular_disabled;
 // Little shell-fur coat for prey. COLOR.a = fur length.
 uniform sampler3D strands : filter_linear_mipmap, repeat_enable;
-uniform float shell_count = 8.0;
+uniform float shell_count = 6.0;
 uniform float fur_length = 0.10;
 uniform float density = 1.1;
 uniform float run = 0.0;

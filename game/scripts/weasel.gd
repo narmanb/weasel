@@ -228,7 +228,7 @@ func _build_visuals() -> void:
 	add_child(body)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
+	mm.mesh = load("res://assets/weasel/coat.res")
 	fur = MultiMeshInstance3D.new()
 	fur.multimesh = mm; fur.material_override = fur_mat; fur.custom_aabb = box
 	fur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
