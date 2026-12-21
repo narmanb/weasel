@@ -191,7 +191,7 @@ func _ready() -> void:
 
 static func _girth_profile(z: float) -> float:
 	# where the fat lives: spread all along the body, never one pot belly, never a skinny neck
-	var k := [[-5.4, 0.05], [-1.4, 0.07], [-0.75, 0.22], [-0.25, 0.66], [0.15, 0.92], [0.9, 1.06], [1.8, 1.10], [3.3, 0.94], [4.6, 1.02], [5.8, 1.06], [6.7, 0.90], [7.4, 0.70], [8.0, 0.46], [8.4, 0.31], [9.0, 0.20], [10.0, 0.15]]
+	var k := [[-5.4, 0.05], [-1.2, 0.06], [-0.77, 0.10], [-0.39, 0.52], [0.0, 1.10], [0.4, 1.12], [1.0, 1.08], [1.9, 1.08], [3.3, 0.94], [4.6, 1.02], [5.8, 1.06], [6.7, 0.90], [7.4, 0.70], [8.0, 0.46], [8.4, 0.31], [9.0, 0.20], [10.0, 0.15]]
 	for i in k.size() - 1:
 		if z <= k[i + 1][0]:
 			var t := smoothstep(k[i][0], k[i + 1][0], z)
@@ -767,7 +767,7 @@ func _upload() -> void:
 			for gp in gulps:
 				var d := (1.0 - gp.x) - (i - TAIL) / float(TRUNK)
 				g += gp.y * exp(-d * d * 190.0) * (1.0 - smoothstep(0.35, 1.0, gp.x)) * lerpf(1.0, 0.42, fat)
-		var env := smoothstep(-0.1, 1.1, z) * lerpf(1.0, 0.72, smoothstep(6.8, 8.4, z)) * (1.0 - smoothstep(8.5, 9.3, z))
+		var env := smoothstep(0.5, 2.1, z) * lerpf(1.0, 0.72, smoothstep(6.8, 8.4, z)) * (1.0 - smoothstep(8.5, 9.3, z))
 		_p[i] = Vector4(pts[i].x, pts[i].y, pts[i].z, s)
 		_q[i] = Vector4(quats[i].x, quats[i].y, quats[i].z, quats[i].w)
 		var jw := smoothstep(-1.0, 0.6, z) * (1.0 - smoothstep(7.4, 8.8, z))
@@ -778,13 +778,14 @@ func _upload() -> void:
 		var b := mini(i + 1, NODES - 1)
 		var ds := maxf((pts[b] - pts[a]).length(), 1e-5)
 		var kv := quats[i].inverse() * ((quats[b] * Vector3.BACK) - (quats[a] * Vector3.BACK)) / ds
+		if i < TAIL + 3: kv *= 0.0            # the tail may bend as it likes without denting the rump
 		_k[i] = Vector4(kv.x, kv.y, 0, 0)
 	var hs := unit * (1.0 + 0.06 * fat)
 	var hm := Transform3D(head_basis.scaled_local(Vector3.ONE * hs), pts[HEAD])
 	head.transform = hm
 	jaw_node.rotation.x = -(1.0 - jaw * 1.55) * 0.4189
 	var happy := clampf(mood_happy, 0.0, 1.0)
-	var open := lerpf(0.76, 0.68, fat) - mood_angry * 0.30 + mood_scared * 0.5 - happy * 0.10
+	var open := lerpf(0.76, 0.68, fat) - mood_angry * 0.30 + mood_scared * 0.5 + happy * 0.06
 	var shut := sin(clampf(blink, 0.0, 1.0) * PI)
 	var top := lerpf(open, -0.62, shut)
 	var bot := lerpf(-0.86 + fat * 0.12, -0.62, shut)
@@ -792,8 +793,8 @@ func _upload() -> void:
 		var m := eye_mats[e]
 		m.set_shader_parameter("lid_top", top)
 		m.set_shader_parameter("lid_bottom", bot)
-		m.set_shader_parameter("slant", mood_angry * 0.55 - mood_scared * 0.35 - 0.13)
-		m.set_shader_parameter("smile", happy * 0.75 * (1.0 - mood_angry))
+		m.set_shader_parameter("slant", mood_angry * 0.55 - mood_scared * 0.35 - 0.13 + happy * 0.16)
+		m.set_shader_parameter("smile", happy * 0.55 * (1.0 - mood_angry))
 		m.set_shader_parameter("look", look)
 		m.set_shader_parameter("pupil", 0.62 + mood_scared * 0.2 + (0.12 if snap_target else 0.0))
 	whisker_mat.set_shader_parameter("sway", Vector3(sin(time * 9.0) * 0.02 - yaw_rate * 0.02, sniff * 0.10 + sin(time * 5.0) * 0.015, -clampf(speed / cruise(), 0.0, 1.5) * 0.16))

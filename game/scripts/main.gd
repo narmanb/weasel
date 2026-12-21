@@ -4,6 +4,7 @@ extends Node3D
 const COMPARE := [[0.45, "a guinea pig"], [1.0, "a pineapple"], [2.2, "a chihuahua"], [4.5, "a house cat"], [7.0, "a bowling ball"], [12.0, "a car tyre"], [25.0, "a sack of cement"], [40.0, "a labrador"], [70.0, "a washing machine"], [110.0, "a giant panda"], [180.0, "a gorilla"], [300.0, "a grand piano"], [420.0, "a grizzly bear"], [700.0, "a dairy cow"], [1300.0, "a small car"], [2600.0, "a hippo"], [5500.0, "an elephant"], [12000.0, "a double-decker bus"], [40000.0, "a humpback whale"], [150000.0, "a blue whale"], [420000.0, "the space station"], [1e7, "the Eiffel Tower"], [5.9e9, "the Great Pyramid"], [7.3e22, "THE MOON"]]
 const QUALITY := [{"n": "Ultra", "shells": 24, "grass": 1.0, "scale": 1.0, "msaa": 2}, {"n": "High", "shells": 17, "grass": 0.8, "scale": 1.0, "msaa": 2}, {"n": "Medium", "shells": 12, "grass": 0.55, "scale": 0.85, "msaa": 2}, {"n": "Low", "shells": 8, "grass": 0.32, "scale": 0.7, "msaa": 1}]
 const FOODS := 46
+const MAX_SIZE := 1.6            # this garden simply cannot hold any more weasel
 
 var garden: Garden
 var weasel: Weasel
@@ -25,6 +26,8 @@ var slow_for := 0.0
 var warm := 0.0
 var compare_i := 0
 var bite_wait := 0.0
+var refill := 0.0
+var locked := false
 var self_wait := 0.0
 var too_big_wait := 0.0
 var steps := 0
@@ -94,9 +97,10 @@ func _eat(f: Food) -> void:
 	foods.erase(f)
 	var rel := f.r / weasel.unit
 	var d: Dictionary = Food.KINDS[f.kind]
-	var gain := 0.0115 * pow(rel, 1.15) / (1.0 + maxf(weasel.size - 1.0, 0.0) * 0.4)
+	var gain := 0.0056 * pow(rel, 1.15) / (1.0 + maxf(weasel.size - 1.0, 0.0) * 2.0)
 	var before := weasel.tier()
-	weasel.set_size(weasel.size + gain)
+	if weasel.size < MAX_SIZE and weasel.size + gain >= MAX_SIZE: hud.toast("GARDEN FULL"); hud.note("Of weasel.")
+	weasel.set_size(minf(weasel.size + gain, MAX_SIZE))
 	weasel.munch(0.35 + rel * 0.3)
 	weasel.swallow(0.14 + rel * 0.13)
 	var m := weasel.mouth_pos()
@@ -116,7 +120,6 @@ func _eat(f: Food) -> void:
 	while compare_i < COMPARE.size() and weasel.mass >= COMPARE[compare_i][0]:
 		compare_i += 1
 		if compare_i > 1: hud.note("As heavy as " + COMPARE[compare_i - 1][1] + "!")
-	get_tree().create_timer(0.5).timeout.connect(func() -> void: _spawn())
 
 func _tier_up() -> void:
 	hud.toast(Weasel.TIERS[weasel.tier()].to_upper() + "!")
@@ -128,7 +131,7 @@ func _tier_up() -> void:
 	shake = 0.4; buzz(60)
 
 func set_size_test(s: float) -> void:
-	weasel.set_size(s); weasel.shift_rolls(1.0)
+	weasel.set_size(minf(s, MAX_SIZE)); weasel.shift_rolls(1.0)
 	compare_i = 0
 	while compare_i < COMPARE.size() and weasel.mass >= COMPARE[compare_i][0]: compare_i += 1
 	for f: Food in foods.duplicate():
@@ -199,6 +202,8 @@ func _process(dt: float) -> void:
 	_collide(dt)
 	_hunt(dt)
 	for f in foods: f.tick(dt, weasel)
+	refill += dt
+	if foods.size() < FOODS and refill > 0.35: refill = 0.0; _spawn()
 	_camera(dt)
 	_blobs()
 	_watch_fps(dt)
@@ -224,6 +229,11 @@ func _input_frame(dt: float) -> void:
 	weasel.steer = (right * s.x - fwd * s.y).limit_length(1.0)
 	weasel.sprint = run and weasel.steer.length() > 0.1
 	if autopilot: _autopilot()
+	if not locked and weasel.steer.length() > 0.3: lock_rotation(get_viewport().get_visible_rect().size.x < get_viewport().get_visible_rect().size.y)
+
+func lock_rotation(portrait: bool) -> void:           # never spins round mid-game: whichever way he set off, it stays
+	locked = true
+	if OS.has_feature("mobile"): DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_PORTRAIT if portrait else DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 
 func _autopilot() -> void:
 	var best: Food = null; var bd := 1e9; var h := weasel.chain[Weasel.TRUNK]
@@ -293,8 +303,8 @@ func _collide(dt: float) -> void:
 	if self_wait <= 0.0 and w.speed > 0.4 * w.cruise():
 		var m2 := Vector2(w.mouth_pos().x, w.mouth_pos().z)
 		for j in range(0, Weasel.TRUNK - 17):
-			if m2.distance_to(w.chain[j]) < lerpf(1.0, w.girth, w._prof[j + Weasel.TAIL]) * w.unit * 0.80:
-				self_wait = 1.2; var n := (m2 - w.chain[j]).normalized()
+			if m2.distance_to(w.chain[j]) < lerpf(1.0, w.girth, w._prof[j + Weasel.TAIL]) * w.unit * 0.68 and w.forward().dot(w.chain[j] - m2) > 0.0:
+				self_wait = 2.5; var n := (m2 - w.chain[j]).normalized()
 				w.bounce(n, 0.8); w.health = maxf(w.health - 0.1, 0.1); w.jaw = 0.8; w.pulse_v[j + Weasel.TAIL] += 3.0
 				hud.toast("OW!"); hud.note("That was your own bum"); _voice("squeak", 3, -3.0); Sfx.play("snap", -5.0); shake = 0.35; buzz(70); break
 

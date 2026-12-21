@@ -74,6 +74,7 @@ func _build_panel() -> void:
 	g.add_child(_button("Even bigger", func() -> void: game.set_size_test(game.weasel.size + 0.35)))
 	_qbtn = _button("", func() -> void: game.auto_quality = false; game.set_quality((game.quality + 1) % 4)); v.add_child(_qbtn)
 	v.add_child(_button("Self-driving weasel", func() -> void: game.autopilot = not game.autopilot))
+	v.add_child(_button("Portrait / landscape", func() -> void: game.lock_rotation(size.x > size.y)))
 	v.add_child(_button("Footstep rumble", func() -> void: footstep_rumble = not footstep_rumble; note("Footstep rumble " + ("on" if footstep_rumble else "off"))))
 
 func _layout() -> void:

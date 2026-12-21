@@ -95,6 +95,7 @@ vec3 pose_trunk(vec3 q, Spine s, float du, out float crease) {
 	// the flank hangs over the belly: one long wavering fold that comes and goes
 	float lf = (dir.y + 0.50 + 0.13 * sin(sr.x * 1.15 + dir.x * 2.0)) / 0.16;
 	float apron = exp(-lf * lf) * smoothstep(0.35, 0.95, fat) * (0.55 + 0.45 * sin(sr.x * 0.9 + dir.x * 1.5 + 0.8));
+	apron *= clamp(k * 8.0, 0.0, 1.0);
 	rh -= apron * 0.55;
 	crease = max(crease, apron * 0.35);
 	o *= sp.w * unit * (1.0 + k * (rh - 0.62) + sj.w * (0.45 + 0.55 * low));
