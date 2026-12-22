@@ -10,6 +10,8 @@ var volume := 1.0
 
 func _ready() -> void:
 	me = self
+	if AudioServer.get_bus_effect_count(0) == 0:   # a big moment stacks many sounds: keep phone speakers from crackling
+		var limit := AudioEffectHardLimiter.new(); limit.ceiling_db = -1.0; AudioServer.add_bus_effect(0, limit)
 	for dir in ["res://assets/sfx/", "res://assets/voice/"]:
 		if not DirAccess.dir_exists_absolute(dir): continue
 		for f in ResourceLoader.list_directory(dir):
