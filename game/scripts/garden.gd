@@ -47,8 +47,8 @@ func _light() -> void:
 	add_child(sun)
 
 func _ground() -> void:
-	var g := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2(400, 400); g.mesh = p
-	g.material_override = mat("res://shaders/ground.gdshader", true); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.position.y = -0.022; add_child(g)
+	var g := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = Vector2(6000, 6000); g.mesh = p
+	g.material_override = mat("res://shaders/ground.gdshader", true); g.material_override.set_shader_parameter("mats", load("res://assets/textures/materials.png")); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.position.y = -0.022; add_child(g)
 	for b in [[Vector2(0, 0), Vector2(13, 9.6), 0.22, Color(0.70, 0.07, 0.07)], [Vector2(-12.5, 10.5), Vector2(8.5, 6.5), -0.5, Color(0.12, 0.32, 0.62)]]:
 		var m := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = b[1]; q.subdivide_width = 40; q.subdivide_depth = 30; m.mesh = q
 		var bm := mat("res://shaders/blanket.gdshader", true); bm.set_shader_parameter("size", b[1]); bm.set_shader_parameter("red", b[3]); m.material_override = bm
@@ -121,14 +121,6 @@ func _tree(p: Vector2, s: float, rng: RandomNumberGenerator, solid := true) -> v
 
 func _scenery(rng: RandomNumberGenerator) -> void:
 	for p in [Vector2(-9.5, -9.0), Vector2(15.5, 9.0), Vector2(13.0, -13.0)]: _tree(p, rng.randf_range(1.7, 2.1), rng)
-	for i in 44:                                       # woodland edge
-		var a := i / 44.0 * TAU + rng.randf_range(-0.05, 0.05)
-		_tree(Vector2.from_angle(a) * rng.randf_range(31.0, 44.0), rng.randf_range(2.1, 3.6), rng, false)
-	for i in 56:
-		var a := i / 56.0 * TAU + rng.randf_range(-0.04, 0.04); var lm := mat("res://shaders/leaves.gdshader")
-		lm.set_shader_parameter("light_", Color(0.36, 0.50, 0.15).lerp(Color(0.52, 0.56, 0.20), rng.randf()))
-		var q := Vector2.from_angle(a) * rng.randf_range(28.4, 31.0)
-		prop("bush", Vector3(q.x, -0.1, q.y), rng.randf_range(1.6, 3.1), rng.randf() * TAU, lm)
 	for d in [["rock_a", 7.8, 6.2, 0.62], ["rock_b", 8.7, 5.4, 0.36], ["rock_b", -7.5, 3.4, 0.75], ["rock_a", 3.5, -8.4, 1.05], ["rock_b", 4.9, -7.9, 0.45], ["rock_a", -17.0, -3.5, 1.7], ["rock_b", 19.0, -1.5, 1.35], ["rock_a", -4.0, 18.5, 1.25], ["rock_b", 8.0, 19.5, 0.9]]:
 		var r := prop(d[0], Vector3(d[1], d[3] * 0.38, d[2]), d[3], rng.randf() * TAU, scenery_mat)
 		solids.append({"node": r, "r": 0.88 * d[3], "kind": "rock", "vel": Vector2.ZERO, "h": d[3]})

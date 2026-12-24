@@ -67,11 +67,12 @@ func _build_panel() -> void:
 	_open = _button("Test tools", func() -> void: _panel.visible = not _panel.visible); add_child(_open)
 	_panel = PanelContainer.new(); _panel.visible = false; add_child(_panel)
 	var v := VBoxContainer.new(); _panel.add_child(v)
-	var g := GridContainer.new(); g.columns = 2; v.add_child(g)
+	var g := GridContainer.new(); g.columns = 3; v.add_child(g)
 	for i in Weasel.TIERS.size():
-		var s: float = [0.0, 0.16, 0.31, 0.48, 0.66, 0.85, 1.0][i]
+		var s: float = [0.0, 0.16, 0.31, 0.48, 0.66, 0.85, 1.0, 1.36, 1.7, 2.1, 2.5, 2.85][i]
 		g.add_child(_button(Weasel.TIERS[i], func() -> void: game.set_size_test(s)))
-	g.add_child(_button("Even bigger", func() -> void: game.set_size_test(game.weasel.size + 0.35)))
+	var j := HBoxContainer.new(); v.add_child(j)
+	for d in [["To the yard", Vector2(0, -1), 0.4], ["To the street", Vector2(0, 45), 1.2], ["To the tower", Vector2(118, 46), 0.75]]: j.add_child(_button(d[0], func() -> void: game.jump_to(d[1], d[2])))
 	_qbtn = _button("", func() -> void: game.auto_quality = false; game.set_quality((game.quality + 1) % 4)); v.add_child(_qbtn)
 	v.add_child(_button("Self-driving weasel", func() -> void: game.autopilot = not game.autopilot))
 	v.add_child(_button("Portrait / landscape", func() -> void: game.lock_rotation(size.x > size.y)))
@@ -84,7 +85,7 @@ func _layout() -> void:
 		var b := _style(st[1], 16 * k); b.content_margin_left = 16 * k; b.content_margin_right = 16 * k; b.content_margin_top = 9 * k; b.content_margin_bottom = 9 * k; th.set_stylebox(st[0], "Button", b)
 	th.set_color("font_color", "Button", CREAM); th.set_color("font_hover_color", "Button", Color.WHITE); th.set_color("font_pressed_color", "Button", Color.WHITE)
 	var p := _style(CARD, 24 * k); p.set_content_margin_all(14 * k); th.set_stylebox("panel", "PanelContainer", p)
-	for c in ["VBoxContainer", "GridContainer"]: th.set_constant("separation", c, int(8 * k)); th.set_constant("h_separation", c, int(8 * k)); th.set_constant("v_separation", c, int(8 * k))
+	for c in ["VBoxContainer", "GridContainer", "HBoxContainer"]: th.set_constant("separation", c, int(8 * k)); th.set_constant("h_separation", c, int(8 * k)); th.set_constant("v_separation", c, int(8 * k))
 	theme = th
 	var s := safe()
 	_open.reset_size(); _panel.reset_size()
@@ -114,8 +115,8 @@ func _input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	_toast_t += dt; _note_t += dt; hurt = maxf(hurt - dt * 1.6, 0.0); _pulse = maxf(_pulse - dt * 3.0, 0.0)
 	var w: Weasel = game.weasel
-	var t := w.tier(); var a: float = Weasel.TIER_AT[t]; var b: float = Weasel.TIER_AT[t + 1] if t < 6 else a + 0.35
-	var want := clampf((w.size - a) / (b - a), 0.0, 1.0) if t < 6 else fposmod(w.size - a, 0.35) / 0.35
+	var t := w.tier(); var a: float = Weasel.TIER_AT[t]; var last := Weasel.TIERS.size() - 1; var b: float = Weasel.TIER_AT[t + 1] if t < last else a + 0.15
+	var want := clampf((w.size - a) / (b - a), 0.0, 1.0)
 	if want > _bar + 0.001 and _pulse <= 0.0: _pulse = 1.0
 	_bar = want if want < _bar - 0.2 else lerpf(_bar, want, 1.0 - exp(-dt * 7.0))
 	_health = lerpf(_health, w.health, 1.0 - exp(-dt * 8.0))
@@ -129,7 +130,9 @@ func weight(m: float) -> String:
 	if m < 10.0: return "%.2f kg" % m
 	if m < 100.0: return "%.1f kg" % m
 	if m < 1000.0: return "%d kg" % int(m)
-	if m < 1e6: return "%.1f tonnes" % (m / 1000.0)
+	if m < 1e5: return "%.1f tonnes" % (m / 1000.0)
+	if m < 1e6: return "%d tonnes" % int(m / 1000.0)
+	if m < 1e9: var n := int(m / 1000.0); return "%d,%03d tonnes" % [n / 1000, n % 1000] if n < 1000000 else "%.1f million tonnes" % (n / 1e6)
 	return "%.2e kg" % m
 
 func _text(f: Font, s: String, at: Vector2, px: float, col: Color, outline := 0.0, align := 0) -> void:

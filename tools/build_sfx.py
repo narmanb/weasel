@@ -60,3 +60,24 @@ for _ in range(15):
     s = rng.integers(0, len(b) - SR); f0 = rng.uniform(2600, 4300)
     for k in range(rng.integers(2, 6)): T = t(.075); c = env(np.sin(2 * np.pi * np.cumsum(f0 * (1 + .18 * np.sin(np.pi * T / .075 * rng.uniform(.7, 1.6)))) / SR), .01, .03) * rng.uniform(.02, .07); q = s + int(k * .11 * SR); b[q:q + len(c)] += c[:max(0, len(b) - q)]
 save('ambience', b, .35)
+# ---- the street: people, cars, masonry
+for i, (f0, f1, d, forms) in enumerate([((300, 520), 26, .75, [(780, 900, 1), (1250, 1500, .8), (2700, 2900, .35)]), ((270, 470), 34, .95, [(700, 850, 1), (1150, 1350, .8), (2600, 2800, .3)]), ((560, 940), 40, .85, [(950, 1150, 1), (1700, 2000, .8), (3200, 3500, .4)]), ((620, 860), 60, .70, [(900, 1000, 1), (1900, 2100, .7), (3300, 3500, .4)])]):
+    T = t(d); k = T / d; f = f0[0] + (f0[1] - f0[0]) * np.minimum(k * 5, 1) * (1 - .30 * k ** 2) + f1 * np.sin(2 * np.pi * (7.5 + i) * T) * np.minimum(k * 3, 1); save(f'scream{i+1}', env(np.tanh(voice(f, forms, d, .12) * 2.4), .012, .18), .62)
+T = t(.55); f = 210 + 60 * np.sin(2 * np.pi * 3.2 * T) * (1 - T); save('mmf', env(lp(voice(f, [(330, 420, 1), (800, 700, .25)], .55, .05), 620) * (.55 + .45 * np.sin(2 * np.pi * 5.5 * T) ** 2), .03, .14), .7)
+T = t(.16); save('pop', env(np.sin(2 * np.pi * np.cumsum(260 + 900 * np.exp(-((T - .035) / .02) ** 2) * 1.0) / SR) * np.exp(-T * 24) + .5 * bp(noise(.16), 900, 5000) * np.exp(-T * 70), .001, .05), .7)
+for i, (a, b) in enumerate([(415, 522), (311, 392)]): d = [.42, .60][i]; T = t(d); s = np.sign(np.sin(2 * np.pi * a * T)) + np.sign(np.sin(2 * np.pi * b * T)); save(f'horn{i+1}', env(lp(s, 2600) * (1 if i else np.where((T > .15) & (T < .21), 0, 1)), .012, .05), .45)
+T = t(2.4); f = np.where((T * 3.2) % 1 < .5, 860, 640); save('alarm', env(lp(np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)), 3200), .01, .3), .35)
+def grains(d, n, lo, hi, dec, tail):
+    x = np.zeros(int(SR * d)); 
+    for _ in range(n):
+        s = int(rng.beta(1, tail) * (len(x) - 900)); L = rng.integers(200, 900); a = rng.uniform(.2, 1) ** 2; x[s:s + L] += a * bp(rng.normal(size=L + 40), lo * rng.uniform(.7, 1.4), hi * rng.uniform(.6, 1.2))[:L] * np.exp(-np.arange(L) / L * dec)
+    return x
+for i in range(3): d = .50; T = t(d); save(f'crunch{i+1}', env(grains(d, 46, 500, 3800, 5, 3) * 1.4 + 1.6 * lp(noise(d), 170 + 30 * i) * np.exp(-T * 13) * 2 + .8 * np.sin(2 * np.pi * np.cumsum(95 * np.exp(-T * 9) + 38) / SR) * np.exp(-T * 9), .001, .12), .85)
+for i in range(2):
+    d = .8; T = t(d); x = bp(noise(d), 3000, 9000) * np.exp(-T * 26) * .8
+    for _ in range(26): s = rng.uniform(0, .45) ** 1.3; f = rng.uniform(2600, 7600); q = np.sin(2 * np.pi * f * T) * np.exp(-T * rng.uniform(18, 50)) * rng.uniform(.1, .5); x += np.concatenate([np.zeros(int(s * SR)), q])[:len(T)]
+    save(f'glass{i+1}', env(x, .001, .1), .55)
+for i in range(2):
+    d = .55; T = t(d); x = sum(np.sin(2 * np.pi * f * (1 + .01 * np.sin(2 * np.pi * 17 * T)) * T + rng.uniform(0, 6)) * np.exp(-T * k) for f, k in [(187 + 40 * i, 7), (431, 10), (702 + 90 * i, 13), (1177, 16), (1843, 22), (2710, 28)]); save(f'metal{i+1}', env(x * .5 + grains(d, 24, 900, 5200, 5, 3) * 1.5 + lp(noise(d), 300) * np.exp(-T * 14) * 2, .001, .12), .8)
+d = 3.4; T = t(d); e = np.minimum(T / .5, 1) * np.exp(-np.maximum(T - 1.5, 0) * 1.6); save('collapse', env(lp(noise(d), 130) * 5 * e * (.7 + .3 * np.sin(2 * np.pi * 6 * T)) + bp(noise(d), 200, 900) * .5 * e + grains(d, 420, 350, 3200, 5, 1.6) * .9 * np.minimum(T / .3, 1), .05, .8), .9)
+d = 1.6; T = t(d); save('splash', env(bp(noise(d), 900, 7000) * (np.exp(-T * 3) + .25) + lp(noise(d), 400) * np.exp(-T * 12), .01, .5), .5)

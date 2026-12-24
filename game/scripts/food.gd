@@ -70,8 +70,9 @@ func tick(dt: float, w: Weasel) -> void:
 	else:
 		if think <= 0.0: think = randf_range(0.5, 2.2); vel.x = randf_range(-1.6, 1.6); vel.y = float(randf() > 0.4)
 		heading += vel.x * dt; top = vel.y * speed * 0.9
-	if here.length() > Garden.RADIUS - 2.0: heading = lerp_angle(heading, atan2(-here.x, -here.y), 1.0 - exp(-dt * 6.0))
-	for s in home.solids:
+	var town := here.length() > Garden.RADIUS + 1.0
+	if not town and here.length() > Garden.RADIUS - 2.0: heading = lerp_angle(heading, atan2(-here.x, -here.y), 1.0 - exp(-dt * 6.0))
+	for s in (home.solids if not town else []):
 		var q := here - Vector2(s.node.position.x, s.node.position.z); var m: float = s.r + r
 		if q.length() < m: here += q.normalized() * (m - q.length()); heading = lerp_angle(heading, atan2(q.x, q.y), 0.2)
 	here += Vector2(sin(heading), cos(heading)) * top * dt

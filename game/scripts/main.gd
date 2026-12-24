@@ -1,12 +1,13 @@
 extends Node3D
-## Weasel test garden: steer him, feed him, watch him become a problem.
+## The picnic, the street beyond it, and the weasel who eats both.
 
 const COMPARE := [[0.45, "a guinea pig"], [1.0, "a pineapple"], [2.2, "a chihuahua"], [4.5, "a house cat"], [7.0, "a bowling ball"], [12.0, "a car tyre"], [25.0, "a sack of cement"], [40.0, "a labrador"], [70.0, "a washing machine"], [110.0, "a giant panda"], [180.0, "a gorilla"], [300.0, "a grand piano"], [420.0, "a grizzly bear"], [700.0, "a dairy cow"], [1300.0, "a small car"], [2600.0, "a hippo"], [5500.0, "an elephant"], [12000.0, "a double-decker bus"], [40000.0, "a humpback whale"], [150000.0, "a blue whale"], [420000.0, "the space station"], [1e7, "the Eiffel Tower"], [5.9e9, "the Great Pyramid"], [7.3e22, "THE MOON"]]
 const QUALITY := [{"n": "Ultra", "shells": 24, "grass": 1.0, "scale": 1.0, "msaa": 2}, {"n": "High", "shells": 17, "grass": 0.8, "scale": 1.0, "msaa": 2}, {"n": "Medium", "shells": 12, "grass": 0.55, "scale": 0.85, "msaa": 2}, {"n": "Low", "shells": 8, "grass": 0.32, "scale": 0.7, "msaa": 1}]
 const FOODS := 46
-const MAX_SIZE := 1.6            # this garden simply cannot hold any more weasel
+const MAX_SIZE := 2.9            # as much weasel as this street can hold
 
 var garden: Garden
+var rampage: Rampage
 var weasel: Weasel
 var hud: Hud
 var cam: Camera3D
@@ -30,6 +31,11 @@ var refill := 0.0
 var locked := false
 var self_wait := 0.0
 var too_big_wait := 0.0
+var wall_wait := 0.0
+var pilot_wait := 0.0
+var pilot_goal := Vector2.INF
+var pilot_lost := 0.0
+var pilot_turn := 0.0
 var steps := 0
 var crumbs: Array[CPUParticles3D] = []
 var puffs: Array[CPUParticles3D] = []
@@ -46,9 +52,11 @@ func _ready() -> void:
 	hud = Hud.new(); hud.game = self
 	var layer := CanvasLayer.new(); add_child(layer); layer.add_child(hud)
 	_make_particles()
+	rampage = Rampage.new(); add_child(rampage); rampage.setup(self)
 	weasel.stepped.connect(_on_step)
 	weasel.gulped.connect(func() -> void: Sfx.any("gulp", 2, -5.0, lerpf(1.25, 0.65, weasel.fat)))
 	weasel.place(Vector2(0, -1.0), 0.4)
+	rampage.start()
 	for i in FOODS: _spawn(true)
 	set_quality(1 if OS.has_feature("mobile") else 0)
 	cam_focus = weasel.node_pos(40); _camera(1.0)
@@ -68,20 +76,23 @@ func _spawn(anywhere := false, forced := "", where := Vector2.INF) -> Food:
 	for tries in 60:
 		if pick != "" : break
 		var k: String = kinds.pick_random(); var r: float = Food.KINDS[k].r
-		sc = randf_range(0.9, 1.25) * pow(maxf(weasel.unit / 0.35, 1.0), 0.9)
+		sc = randf_range(0.9, 1.25) * minf(pow(maxf(weasel.unit / 0.35, 1.0), 0.9), 1.6)
 		var rel := r * sc / weasel.unit
 		if rel > 0.45 and rel < 3.6 and (rel < 2.5 or randf() < 0.22): pick = k
 	if pick == "": pick = "cake" if weasel.size > 0.9 else "mouse"
 	var f := Food.make(pick, sc, garden)
 	var at := where
-	var w2 := weasel.chain[Weasel.TRUNK]
+	var w2 := weasel.chain[Weasel.TRUNK]; var town := w2.length() > Garden.RADIUS + 1.0
 	if at == Vector2.INF:
 		for tries in 24:
-			at = Vector2.from_angle(randf() * TAU) * sqrt(randf()) * (Garden.RADIUS - 2.5)
-			if randf() < 0.45: at *= 0.45
-			var ok := at.distance_to(w2) > weasel.body_length() * 0.7 + f.r
-			for s in garden.solids:
-				if at.distance_to(Vector2(s.node.position.x, s.node.position.z)) < s.r + f.r + 0.15: ok = false
+			if town: at = w2 + Vector2.from_angle(randf() * TAU) * randf_range(8.0, 34.0 + weasel.unit * 25.0)
+			else:
+				at = Vector2.from_angle(randf() * TAU) * sqrt(randf()) * (Garden.RADIUS - 2.5)
+				if randf() < 0.45: at *= 0.45
+			var ok := at.distance_to(w2) > weasel.body_length() * 0.7 + f.r and (not town or rampage.city.push_out(at, f.r + 0.2).distance_to(at) < 0.01)
+			if at.length() < Garden.RADIUS + 1.0:
+				for s in garden.solids:
+					if at.distance_to(Vector2(s.node.position.x, s.node.position.z)) < s.r + f.r + 0.15: ok = false
 			for o in foods:
 				if at.distance_to(Vector2(o.position.x, o.position.z)) < o.r + f.r: ok = false
 			if not anywhere and cam.is_position_in_frustum(Vector3(at.x, 0, at.y)) and at.distance_to(w2) < cam_dist * 1.6 and tries < 16: ok = false
@@ -91,35 +102,56 @@ func _spawn(anywhere := false, forced := "", where := Vector2.INF) -> Food:
 	foods.append(f)
 	return f
 
+## Picnic food matters less and less: past a certain size, the street is the menu.
+func food_target() -> int: return int(lerpf(FOODS, 0.0, smoothstep(0.95, 1.6, weasel.size)))
+
+func _recycle() -> void:            # left behind on the other side of a hedge? it turns up nearer to him
+	for f: Food in foods:
+		var d := Vector2(f.position.x, f.position.z).distance_to(weasel.chain[Weasel.TRUNK])
+		if d > 46.0 + weasel.unit * 30.0 or f.r < weasel.unit * 0.12: foods.erase(f); f.queue_free(); return
+
 func edible(f: Food) -> bool: return f.r < weasel.unit * 2.75
 
-func _eat(f: Food) -> void:
-	foods.erase(f)
-	var rel := f.r / weasel.unit
-	var d: Dictionary = Food.KINDS[f.kind]
-	var gain := 0.0056 * pow(rel, 1.15) / (1.0 + maxf(weasel.size - 1.0, 0.0) * 2.0)
+func gain(rel_gain: float) -> void:
+	var g := 0.0056 * rel_gain / (1.0 + maxf(weasel.size - 1.0, 0.0) * 0.9)
 	var before := weasel.tier()
-	if weasel.size < MAX_SIZE and weasel.size + gain >= MAX_SIZE: hud.toast("GARDEN FULL"); hud.note("Of weasel.")
-	weasel.set_size(minf(weasel.size + gain, MAX_SIZE))
-	weasel.munch(0.35 + rel * 0.3)
-	weasel.swallow(0.14 + rel * 0.13)
-	var m := weasel.mouth_pos()
-	_burst(m, d.crumb, rel)
-	hud.floater(d.name, m + Vector3.UP * weasel.unit * 1.6, d.crumb)
-	weasel.health = minf(weasel.health + 0.03, 1.0)
-	Sfx.any("munch", 4, -4.0, lerpf(1.25, 0.72, weasel.fat))
-	if f.kind == "mouse" or randf() < 0.14: _voice("dook", 4, -7.0)
-	if rel > 1.9 or randf() < 0.035 * (1.0 + weasel.fat): get_tree().create_timer(0.75).timeout.connect(_burp)
-	buzz(18)
-	shake = maxf(shake, 0.05 + rel * 0.05)
-	var tw := create_tween()                                   # sucked into the mouth
-	tw.tween_method(func(t: float) -> void:
-		if is_instance_valid(f): f.global_position = f.global_position.lerp(weasel.mouth_pos() - Vector3.UP * f.r * 0.5, t); f.vis.scale = Vector3.ONE * f.r * (1.0 - t * 0.92), 0.0, 1.0, 0.11)
-	tw.tween_callback(f.queue_free)
+	if weasel.size < MAX_SIZE and weasel.size + g >= MAX_SIZE: hud.toast("STREET FULL"); hud.note("Of weasel.")
+	weasel.set_size(minf(weasel.size + g, MAX_SIZE))
 	if weasel.tier() > before: _tier_up()
 	while compare_i < COMPARE.size() and weasel.mass >= COMPARE[compare_i][0]:
 		compare_i += 1
 		if compare_i > 1: hud.note("As heavy as " + COMPARE[compare_i - 1][1] + "!")
+
+## Down it goes. rel = how big a mouthful for his size, worth = how fattening.
+func gulp(rel: float, what: String, crumb: Color, worth := 1.0, quiet := false) -> void:
+	gain(pow(rel, 1.15) * worth)
+	var m := weasel.mouth_pos()
+	weasel.health = minf(weasel.health + 0.03, 1.0)
+	if quiet: return                                               # one of a dozen at once
+	weasel.munch(0.35 + rel * 0.3)
+	weasel.swallow(0.14 + rel * 0.13)
+	_burst(m, crumb, rel)
+	if rel > 0.25: hud.floater(what, m + Vector3.UP * weasel.unit * 1.6, crumb)
+	Sfx.any("munch", 4, -4.0, lerpf(1.25, 0.72, weasel.fat))
+	if rel > 1.9 or randf() < 0.035 * (1.0 + weasel.fat): get_tree().create_timer(0.75).timeout.connect(_burp)
+	buzz(18)
+	shake = maxf(shake, 0.05 + rel * 0.05)
+
+func gulp_wall(rel_gain: float, what: String, crumb: Color) -> void:
+	gain(rel_gain); weasel.health = minf(weasel.health + 0.04, 1.0)
+	_burst(weasel.mouth_pos(), crumb, 2.0); Sfx.any("munch", 4, -7.0, lerpf(1.0, 0.6, weasel.fat))
+	if wall_wait <= 0.0: wall_wait = 0.9; hud.floater(["Chunk of %s", "More %s", "%s, medium rare", "Crunchy %s"].pick_random() % what.to_lower(), weasel.mouth_pos() + Vector3.UP * weasel.unit * 1.6, crumb)
+	if randf() < 0.05: get_tree().create_timer(0.75).timeout.connect(_burp)
+
+func _eat(f: Food) -> void:
+	foods.erase(f)
+	var rel := f.r / weasel.unit; var d: Dictionary = Food.KINDS[f.kind]
+	gulp(rel, d.name, d.crumb)
+	if f.kind == "mouse" or randf() < 0.14: _voice("dook", 4, -7.0)
+	var tw := create_tween()                                   # sucked into the mouth
+	tw.tween_method(func(t: float) -> void:
+		if is_instance_valid(f): f.global_position = f.global_position.lerp(weasel.mouth_pos() - Vector3.UP * f.r * 0.5, t); f.vis.scale = Vector3.ONE * f.r * (1.0 - t * 0.92), 0.0, 1.0, 0.11)
+	tw.tween_callback(f.queue_free)
 
 func _tier_up() -> void:
 	hud.toast(Weasel.TIERS[weasel.tier()].to_upper() + "!")
@@ -137,8 +169,13 @@ func set_size_test(s: float) -> void:
 	for f: Food in foods.duplicate():
 		var rel := f.r / weasel.unit
 		if f.speed <= 0.0 and (rel < 0.35 or rel > 5.0): foods.erase(f); f.queue_free()
-	while foods.size() < FOODS: _spawn(true)
+	while foods.size() < food_target(): _spawn(true)
 	hud.toast(Weasel.TIERS[weasel.tier()].to_upper()); _burp()
+
+## Test tools: straight to the good bits.
+func jump_to(at: Vector2, dir: float) -> void:
+	weasel.place(at, dir); cam_yaw = dir + PI; cam_focus = weasel.node_pos(40); cam_dist = weasel.unit * 40.0; rampage.city.view_from = at; rampage.city.promote_wait = 0.0
+	for b in rampage.city.order: rampage.city._pack(b)
 
 func _voice(n: String, c: int, db: float) -> void: Sfx.any(n, c, db, lerpf(1.35, 0.52, smoothstep(0.0, 1.1, weasel.size)))
 func _burp() -> void:
@@ -147,6 +184,7 @@ func _burp() -> void:
 	weasel.jaw = 0.9; weasel.chew = 0.0; weasel.mood_happy = 1.2
 	for i in range(Weasel.TAIL + 10, Weasel.HEAD): weasel.pulse_v[i] -= 0.8 * (0.3 + s)
 	_puff(weasel.mouth_pos(), 3, weasel.unit * 1.3, Color(0.86, 0.95, 0.72, 0.35))
+	rampage.burped()
 
 func buzz(ms: int) -> void:
 	if OS.has_feature("mobile"): Input.vibrate_handheld(ms, 0.4)
@@ -200,11 +238,16 @@ func _process(dt: float) -> void:
 	_input_frame(dt)
 	weasel.advance(dt)
 	_collide(dt)
+	rampage.walls(dt); rampage.bumps(dt)
 	_hunt(dt)
+	rampage.gnaw(dt)
 	for f in foods: f.tick(dt, weasel)
-	refill += dt
-	if foods.size() < FOODS and refill > 0.35: refill = 0.0; _spawn()
+	refill += dt; wall_wait -= dt
+	if refill > 0.35:
+		refill = 0.0; _recycle()
+		if foods.size() < food_target(): _spawn()
 	_camera(dt)
+	rampage.tick(dt)
 	_blobs()
 	_watch_fps(dt)
 
@@ -231,24 +274,43 @@ func _input_frame(dt: float) -> void:
 	var fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw)); var right := Vector2(-fwd.y, fwd.x)
 	weasel.steer = (right * s.x - fwd * s.y).limit_length(1.0)
 	weasel.sprint = run and weasel.steer.length() > 0.1
-	if autopilot: _autopilot()
+	if autopilot: _autopilot(dt)
 	if not locked and weasel.steer.length() > 0.3: lock_rotation(get_viewport().get_visible_rect().size.x < get_viewport().get_visible_rect().size.y)
 
 func lock_rotation(portrait: bool) -> void:           # never spins round mid-game: whichever way he set off, it stays
 	locked = true
 	if OS.has_feature("mobile"): DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_PORTRAIT if portrait else DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 
-func _autopilot() -> void:
-	var best: Food = null; var bd := 1e9; var h := weasel.chain[Weasel.TRUNK]
+func _autopilot(dt: float) -> void:
+	var h := weasel.chain[Weasel.TRUNK]; var u := weasel.unit; var city := rampage.city
+	pilot_wait -= dt
+	var pick := [Vector2.INF, 1e9]
+	var rate := func(at: Vector2, r: float, bonus := 0.0) -> void:
+		var to := at - h; var c := to.length() + absf(weasel.forward().angle_to(to)) * u * 7.0 - r * 2.0 - bonus
+		if c < pick[1]: pick[1] = c; pick[0] = at
 	for f in foods:
-		if not edible(f): continue
-		var to := Vector2(f.position.x, f.position.z) - h
-		var c := to.length() + absf(weasel.forward().angle_to(to)) * weasel.unit * 7.0 - f.r * 2.0
-		if c < bd: bd = c; best = f
-	if best: weasel.steer = (Vector2(best.position.x, best.position.z) - h).normalized()
+		if edible(f): rate.call(Vector2(f.position.x, f.position.z), f.r)
+	for t in city.around(h, 14.0 + u * 26.0):
+		if rampage.edible(t.r) and t.kind != "tower" and t.r > u * 0.3: rate.call(t.at, t.r)
+	if rampage.edible(0.78) and u < 3.0:
+		for p in rampage.crowd.folk: rate.call(p.at, 0.8, u * 3.0)
+	for b in city.near_houses:
+		if b.state == Building.STAND and u > b.tough * 1.02: rate.call(b.some_wall(h), 2.0, u * 12.0)
+	var best: Vector2 = pick[0]
+	if best == Vector2.INF: best = Vector2(0, 46) if h.y < 30.0 and absf(h.x) < 27.0 else (Vector2(150, 80) if u > 1.9 else Vector2(clampf(h.x + 60.0, -200, 200), 46))
+	weasel.steer = (best - h).normalized()
+	if pilot_wait <= -1.2:                                              # not getting anywhere? try another way round
+		if h.distance_to(pilot_goal) < u * 7.0: pilot_lost = randf_range(0.7, 1.5); pilot_turn = randf_range(1.3, 2.6) * (1.0 if randf() < 0.5 else -1.0)
+		pilot_goal = h; pilot_wait = 0.0
+	if pilot_lost > 0.0: pilot_lost -= dt; weasel.steer = weasel.steer.rotated(pilot_turn); return
 	for s in garden.solids:
-		var q := h - Vector2(s.node.position.x, s.node.position.z); var m: float = s.r + weasel.unit * 5.0
-		if q.length() < m: weasel.steer = (weasel.steer + q.normalized() * (1.0 - q.length() / m) * 2.5 + q.normalized().orthogonal() * 0.5).normalized()
+		var q := h - Vector2(s.node.position.x, s.node.position.z); var m: float = s.r + u * 5.0
+		if q.length() < m and s.r > u * 1.5: weasel.steer = (weasel.steer + q.normalized() * (1.0 - q.length() / m) * 2.5 + q.normalized().orthogonal() * 0.5).normalized()
+	if u < 0.9:                                                       # mind the walls and fences until they're lunch
+		var look := h + weasel.steer * u * 9.0
+		for t in city.around(look, u * 3.0):
+			if rampage.edible(t.r) or t.loose or City.KINDS[t.kind].has("house"): continue
+			var q := h - t.nearest(h); weasel.steer = (weasel.steer + q.normalized() * 0.9 + q.normalized().orthogonal() * signf(q.normalized().orthogonal().dot(weasel.steer) + 0.01) * 0.9).normalized()
 
 func _hunt(dt: float) -> void:
 	bite_wait -= dt; too_big_wait -= dt
@@ -264,6 +326,11 @@ func _hunt(dt: float) -> void:
 		if d > w.unit * 4.6: continue
 		if d > w.unit * 1.2 and absf(fwd.angle_to(Vector2(to.x, to.z))) > 1.35: continue
 		if d < bd: bd = d; best = f
+	var other := rampage.scan(m, fwd)                        # cars, bins, neighbours
+	if other[0] != null and other[1] < bd:
+		w.snap_target = rampage.aim
+		if bite_wait <= 0.0 and other[1] < w.unit * 1.25 and (w.jaw > 0.35 or w.size > 1.2): bite_wait = 0.09; rampage.eat(other[0]); Sfx.play("snap", -9.0, lerpf(1.2, 0.7, w.fat)); w.snap_target = null
+		return
 	w.snap_target = best
 	if best and bite_wait <= 0.0 and bd < w.unit * 1.25 and w.jaw > 0.35:
 		bite_wait = 0.09
@@ -272,7 +339,8 @@ func _hunt(dt: float) -> void:
 ## Food he can't swallow yet gets shoved along by his nose and rolls off to one side. A soft bump, never a stop.
 func _nudge(f: Food, n: Vector2, over: float) -> void:
 	var off := n.rotated(-0.5 if n.cross(weasel.forward()) >= 0.0 else 0.5) * over * 0.9
-	var at := (Vector2(f.position.x, f.position.z) + off).limit_length(Garden.RADIUS - f.r)
+	var at := Vector2(f.position.x, f.position.z) + off
+	if weasel.chain[Weasel.TRUNK].length() < Garden.RADIUS: at = at.limit_length(Garden.RADIUS - f.r)
 	f.position = Vector3(at.x, f.position.y, at.y)
 	weasel.chain[Weasel.TRUNK] -= n * over * 0.25
 	if f.bump <= 0.0:
@@ -284,7 +352,12 @@ func _collide(dt: float) -> void:
 	var w := weasel
 	self_wait = maxf(self_wait - dt, 0.0)
 	var hr := w.unit * 1.15
-	for s in garden.solids:
+	for s: Dictionary in garden.solids.duplicate():
+		if w.chain[20].length() > Garden.RADIUS + w.body_length(): break
+		var mouthful: float = 2.7 if s.kind == "tree" else s.r * 1.1
+		if mouthful < w.unit * 2.75 and w.size > 1.0:
+			if (Vector2(s.node.position.x, s.node.position.z) - w.chain[Weasel.TRUNK]).length() < s.r + w.unit * 4.4: _eat_scenery(s, mouthful)
+			continue
 		var c := Vector2(s.node.position.x, s.node.position.z)
 		var h := w.chain[Weasel.TRUNK] + w.forward() * w.unit * 0.9
 		var d := h - c; var gap: float = d.length() - s.r - hr
@@ -302,9 +375,8 @@ func _collide(dt: float) -> void:
 				if s.kind != "tree" and s.r < w.radius() * 0.62: s.vel = -q.normalized() * 1.5; continue
 				var mv := q.normalized() * (br - q.length()) * 0.55
 				w.chain[j] += mv; w.chain[j + 1] += mv
-	var at := w.chain[Weasel.TRUNK]
-	var lim := Garden.RADIUS - w.unit * 1.5
-	if at.length() > lim: w.chain[Weasel.TRUNK] = at.normalized() * lim; w.vel -= at.normalized() * maxf(w.vel.dot(at.normalized()), 0.0)
+	var at := w.chain[Weasel.TRUNK]; var edge := City.BOUNDS.grow(-w.unit * 1.5); var kept := at.clamp(edge.position, edge.end)
+	if kept != at: w.chain[Weasel.TRUNK] = kept; w.vel -= (at - kept).normalized() * maxf(w.vel.dot((at - kept).normalized()), 0.0)
 	if self_wait <= 0.0 and w.speed > 0.4 * w.cruise():
 		var m2 := Vector2(w.mouth_pos().x, w.mouth_pos().z)
 		for j in range(0, Weasel.TRUNK - 17):
@@ -312,6 +384,11 @@ func _collide(dt: float) -> void:
 				self_wait = 2.5; var n := (m2 - w.chain[j]).normalized()
 				w.bounce(n, 0.8); w.health = maxf(w.health - 0.1, 0.1); w.jaw = 0.8; w.pulse_v[j + Weasel.TAIL] += 3.0
 				hud.toast("OW!"); hud.note("That was your own bum"); _voice("squeak", 3, -3.0); Sfx.play("snap", -5.0); shake = 0.35; buzz(70); break
+
+func _eat_scenery(s: Dictionary, r: float) -> void:
+	garden.solids.erase(s); var n: Node3D = s.node; var from := n.global_transform
+	gulp(r / weasel.unit, {"tree": "Tree", "rock": "Boulder"}.get(s.kind, "Tree stump"), Color(0.5, 0.55, 0.35)); Sfx.any("crunch", 3, -8.0, 0.9)
+	var tw := create_tween(); tw.tween_method(func(t: float) -> void: n.global_transform = Transform3D(from.basis.scaled(Vector3.ONE * (1.0 - t * 0.93)), from.origin.lerp(weasel.mouth_pos(), t * t)), 0.0, 1.0, 0.18); tw.tween_callback(n.queue_free)
 
 func _thump(s: Dictionary, n: Vector2, at: Vector3) -> void:
 	weasel.bounce(n)
@@ -344,13 +421,15 @@ func _camera(dt: float) -> void:
 	var dir := Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch))
 	var p := cam_focus + dir * cam_dist
 	var flat_ := Vector2(p.x, p.z)
-	if flat_.length() > Garden.RADIUS + 0.4: var q := flat_.normalized() * (Garden.RADIUS + 0.4); p.y += (flat_.length() - (Garden.RADIUS + 0.4)) * 0.8; p.x = q.x; p.z = q.y
+	var indoors := (1.0 - smoothstep(22.0, 27.0, Vector2(cam_focus.x, cam_focus.z).length())) * (1.0 - smoothstep(0.4, 0.6, w.unit))     # keeps out of the hedge
+	if indoors > 0.0 and flat_.length() > Garden.RADIUS + 0.4: var q := flat_.normalized() * (Garden.RADIUS + 0.4); p = p.lerp(Vector3(q.x, p.y + (flat_.length() - (Garden.RADIUS + 0.4)) * 0.8, q.y), indoors)
 	shake = maxf(shake - dt * 1.4, 0.0)
 	var k := shake * shake * hud.shake_amount * cam_dist * 0.10
 	var t := Time.get_ticks_msec() * 0.001
 	cam.look_at_from_position(p, cam_focus)
 	cam.position += Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 53.0 + 2.0)) * k
-	cam.near = cam_dist * 0.04; cam.far = 260.0
+	cam.near = cam_dist * 0.04; cam.far = 420.0 + cam_dist * 8.0
+	garden.env.fog_density = 0.0028 * pow(minf(26.0 / cam_dist, 1.0), 0.85)          # the bigger he is, the further he sees
 	garden.sun.directional_shadow_max_distance = maxf(cam_dist * 2.6, 12.0)
 	RenderingServer.global_shader_parameter_set("focus", Vector4(cam_focus.x, cam_focus.y, cam_focus.z, w.unit * 11.0))
 

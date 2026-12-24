@@ -7,23 +7,28 @@ varying flat vec2 v_m;
 varying vec3 v_o;
 varying vec3 v_w;
 #include "contact.gdshaderinc"
-#ifdef BITE
+#ifdef SEE
 global uniform vec4 focus;                                     // xyz weasel, w clear radius
+varying vec4 v_eye;
+#include "see.gdshaderinc"
+#endif
+#ifdef BITE
 uniform sampler3D left : filter_linear, repeat_disable;       // how much of each spot is still there
 uniform vec3 grid_lo;
 uniform vec3 grid_inv;
 uniform float crumble = 0.0;
-varying vec4 v_eye;
 #endif
 #ifdef TINTED
 varying flat vec3 v_tint;
+#else
+instance uniform vec3 tint = vec3(1.0);
 #endif
 void vertex() {
 	v_m = UV2; v_o = VERTEX; v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 #ifdef TINTED
 	v_tint = INSTANCE_CUSTOM.rgb;
 #endif
-#ifdef BITE
+#ifdef SEE
 	v_eye.xyz = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 	v_eye.w = step(0.01, distance(v_eye.xyz, INV_VIEW_MATRIX[3].xyz));
 #endif
@@ -37,13 +42,10 @@ void fragment() {
 	col = mix(col, layer == 3.0 ? col * vec3(0.55, 0.75, 0.35) : mix(col, vec3(0.62, 0.57, 0.50), layer == 1.0 ? 0.75 : 0.25) * (layer == 4.0 || layer == 9.0 ? 0.35 : 1.0), m.a);
 	vec3 n = NORMAL + (TANGENT * (m.g - 0.5) - BINORMAL * (m.b - 0.5)) * 1.7;
 	float rough = mix(0.92, 0.62, step(7.5, layer) * step(layer, 8.5)), ao = COLOR.a, spec = 0.25;
+#ifdef SEE
+	if (veiled(v_w, v_eye, focus, FRAGCOORD.xy, 0.95)) discard;
+#endif
 #ifdef BITE
-	if (v_eye.w < 0.5) {
-		vec3 ab = focus.xyz - v_eye.xyz, q = v_w - v_eye.xyz;
-		float t = clamp(dot(q, ab) / dot(ab, ab), 0.0, 1.0);
-		float solid = max(smoothstep(focus.w * 0.45, focus.w * 0.95, length(q - ab * t)), smoothstep(0.86, 0.95, t));
-		if (solid < fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) * 0.98 + 0.01) discard;
-	}
 	if (v_w.y < -0.4) discard;
 	vec3 size = kind < 0.5 ? vec3(0.55, 0.25, 0.55) : (kind < 1.5 ? vec3(0.8, 0.7, 0.8) : (kind < 2.5 ? vec3(0.45, 0.45, 0.45) : vec3(0.9)));
 	vec3 blk = floor((v_o + vec3(0.0, 0.0, 0.0)) / size) ;
@@ -65,6 +67,8 @@ void fragment() {
 #endif
 #ifdef TINTED
 	col *= v_tint;
+#else
+	col *= tint;
 #endif
 	if (glass > 0.5) { rough = 0.08; spec = 0.9; col *= 0.55 + 0.7 * smoothstep(0.35, 0.7, texture(noise, v_w.xy * 0.02 + v_w.z * 0.013).r); }
 	NORMAL = normalize(n);

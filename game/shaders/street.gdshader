@@ -7,11 +7,17 @@ uniform vec4 wheel = vec4(0.0);          // front z, rear z, radius, how far out
 varying flat vec3 v_tint;
 varying float v_gloss;
 varying vec3 v_o;
+varying vec3 v_w;
+varying vec4 v_eye;
+global uniform vec4 focus;
+#include "see.gdshaderinc"
 void vertex() {
+	v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_eye.xyz = MAIN_CAM_INV_VIEW_MATRIX[3].xyz; v_eye.w = step(0.01, distance(v_eye.xyz, INV_VIEW_MATRIX[3].xyz));
 	v_tint = INSTANCE_CUSTOM.rgb; v_gloss = COLOR.a; v_o = VERTEX;
 	float s = INSTANCE_CUSTOM.a; VERTEX.xz *= 1.0 + s * 0.4; VERTEX.y *= 1.0 - s;
 }
 void fragment() {
+	if (veiled(v_w, v_eye, focus, FRAGCOORD.xy, 0.90)) discard;
 	vec3 c = COLOR.rgb * mix(vec3(1.0), v_tint, UV.x);
 	float hub = 0.0;
 	if (wheel.z > 0.0 && abs(v_o.x) > wheel.w - 0.62) {

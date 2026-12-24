@@ -18,8 +18,8 @@ const TAIL_LEN := 5.4
 const ROLLS := 9
 const BASE_UNIT := 0.10
 
-const TIERS := ["Lean", "Snacky", "Chunky", "Chonky", "Absolute Unit", "Mega Chonk", "Chonkosaurus"]
-const TIER_AT := [0.0, 0.10, 0.24, 0.40, 0.57, 0.76, 0.95]
+const TIERS := ["Lean", "Snacky", "Chunky", "Chonky", "Absolute Unit", "Mega Chonk", "Chonkosaurus", "Road Hazard", "Planning Violation", "Public Emergency", "Natural Disaster", "CHONKZILLA"]
+const TIER_AT := [0.0, 0.10, 0.24, 0.40, 0.57, 0.76, 0.95, 1.28, 1.60, 2.00, 2.40, 2.75]
 
 @export var shells := 18
 
@@ -65,6 +65,7 @@ var roll_v := PackedFloat32Array()
 var roll_d := PackedFloat32Array()      # depth variation
 var roll_dt := PackedFloat32Array()
 var gulps: Array[Vector2] = []          # x = position 0..1 down the body, y = size
+var wrigglers: Array[Vector2] = []      # neighbours on their way down: x = position, y = when they started kicking
 var phase := 0.0
 var breath := 0.0
 var time := 0.0
@@ -448,6 +449,9 @@ func _step_rolls(dt: float) -> void:
 		gulps[g].x += dt * 1.55
 		if gulps[g].x > 1.1: gulps.remove_at(g)
 		else: g += 1
+	for i in range(wrigglers.size() - 1, -1, -1):
+		wrigglers[i] += Vector2(0.62, 1.0) * dt
+		if wrigglers[i].x > 1.0: wrigglers.remove_at(i)
 
 func swallow(amount: float) -> void:
 	gulps.append(Vector2(0.0, clampf(amount, 0.10, 0.55)))
@@ -775,11 +779,16 @@ func _upload() -> void:
 			for gp in gulps:
 				var d := (1.0 - gp.x) - (i - TAIL) / float(TRUNK)
 				g += gp.y * exp(-d * d * 190.0) * (1.0 - smoothstep(0.35, 1.0, gp.x)) * lerpf(1.0, 0.42, fat)
+		var kick := Vector3.ZERO
+		if i >= TAIL:
+			for wr in wrigglers:                                      # you can tell exactly how far down they've got
+				var d := (1.0 - wr.x) - (i - TAIL) / float(TRUNK); var near := exp(-d * d * 150.0) * (1.0 - smoothstep(0.75, 1.0, wr.x)); var beat := wr.y * 21.0
+				g += near * lerpf(0.55, 0.24, fat) * (0.8 + 0.35 * sin(beat)); kick += near * unit * girth * lerpf(0.30, 0.12, fat) * (quats[i] * Vector3(sin(beat * 0.83), 0.6 * sin(beat * 1.31), 0))
 		var env := smoothstep(0.5, 2.1, z) * lerpf(1.0, 0.72, smoothstep(6.8, 8.4, z)) * (1.0 - smoothstep(8.5, 9.3, z))
 		_p[i] = Vector4(pts[i].x, pts[i].y, pts[i].z, s)
 		_q[i] = Vector4(quats[i].x, quats[i].y, quats[i].z, quats[i].w)
 		var jw := smoothstep(-1.0, 0.6, z) * (1.0 - smoothstep(7.4, 8.8, z))
-		var jj := jig[i] * jw
+		var jj := jig[i] * jw + kick
 		_j[i] = Vector4(jj.x, jj.y, jj.z, pulse[i] * jw + g)
 		_r[i] = Vector4(ph, depth * env * dm, local_fat * _prof[i], ground - global_position.y)
 		var a := maxi(i - 1, 0)

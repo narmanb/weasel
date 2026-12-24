@@ -184,6 +184,7 @@ J = {'bin': (bin_, (-.85, -.1, -1.0), (.85, 2.3, .95), .05, 900, None), 'hydrant
      'gnome': (gnome, (-.4, -.05, -.4), (.4, 1.25, .45), .028, 900, None), 'flamingo': (flamingo, (-.35, -.05, -.75), (.35, 1.95, .8), .03, 900, None), 'cone': (cone, (-.55, -.05, -.55), (.55, 1.25, .55), .04, 700, None), 'bbq': (bbq, (-.85, -.05, -.85), (.85, 2.0, .85), .04, 900, None), 'ball': (ball, (-.55, -.1, -.55), (.55, 1.0, .55), .035, 900, None),
      'pool': (pool, (-2.4, -.1, -2.4), (2.4, 1.1, 2.4), .08, 1800, None), 'tramp': (tramp, (-2.6, -.1, -2.6), (2.6, 1.45, 2.6), .07, 1500, None), 'rubble_a': (rubble(3, False), (-1, -.75, -1), (1, .8, 1.2), .05, 700, None), 'rubble_b': (rubble(8, True), (-1, -.75, -1), (1, .75, 1), .05, 900, None), 'shoe': (shoe, (-.3, -.05, -.4), (.3, .55, .55), .03, 350, None), 'cap': (cap, (-.65, -.1, -.65), (.65, .6, 1.0), .035, 450, None),
      **{k: carjob(k) for k in ('hatch', 'pickup', 'van', 'bus')}}
+for k_ in ('hatch', 'pickup', 'van', 'bus'): q_ = J[k_]; J[k_ + '_far'] = (*q_[:4], {'bus': 1500}.get(k_, 1100), q_[5])
 def make(name):
     if name in ('dad', 'mum', 'gran', 'suit'): p, nr, c, uv, t = make_person(name); uv2 = np.zeros_like(uv); return name, p, nr, c, uv, uv2, t[:, ::-1]
     fn, a, b, h, n, marks = J[name]; f = lambda q: fn(q).d
@@ -192,7 +193,7 @@ def make(name):
     for s, w in [(.05 * k, .3), (.14 * k, .3), (.3 * k, .25)]: ao -= sat((s - f(p + nr * s)) / s) * w
     c[:, :3] *= (.35 + .65 * sat(ao))[:, None]; mk = marks(p) if marks else np.full((len(p), 3), 9., np.float32); return name, p, nr, c, np.stack([tint, mk[:, 0]], -1), mk[:, 1:], t[:, ::-1]
 if __name__ == '__main__':
-    names = ['bus', 'dad', 'mum', 'gran', 'suit'] + [k for k in J if k != 'bus']
+    names = ['bus', 'bus_far', 'dad', 'mum', 'gran', 'suit'] + [k for k in J if k not in ('bus', 'bus_far')]
     if len(sys.argv) > 2: names = sys.argv[2].split(',')
     with Pool(4) as pool_: R = pool_.map(make, names, chunksize=1)
     f4 = lambda a: np.asarray(a, np.float32).tobytes()

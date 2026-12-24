@@ -27,7 +27,6 @@ var total := 0.0
 var eaten := 0.0
 var state := STAND
 var touched := false
-var detailed := true
 var tough := 1.0
 var box := AABB()
 var height := 0.0
@@ -42,11 +41,12 @@ var crumble := 0.0
 var part_of: Building
 var rest := Transform3D()
 var _mi: MeshInstance3D
-var _lo: MeshInstance3D
 var _mat: ShaderMaterial
 var _tex: ImageTexture3D
 var _stale := false
 var _check := 0.0
+var _dirty := false
+var now: PackedFloat32Array         # what each storey-slice weighs today
 
 static func setup(g: Garden) -> void:
 	kinds = load("res://assets/city/city.res").get_meta("kinds")
@@ -56,25 +56,20 @@ static func setup(g: Garden) -> void:
 static func make(k: String) -> Building:
 	var b := Building.new(); var d: Dictionary = kinds[k]
 	b.kind = k; b.dims = d.dims; b.cell = d.cell; b.lo = d.lo; b.mass = d.mass; b.walls = d.walls; b.tough = TOUGH[k]
-	b.left.resize(b.mass.size()); b.left.fill(255); b.level0 = b._levels(); b.box = d.mesh.get_aabb(); b.height = b.box.end.y
+	b.left.resize(b.mass.size()); b.left.fill(255); b.level0 = b._levels(); b.now = b.level0.duplicate(); b.box = d.mesh.get_aabb(); b.height = b.box.end.y
 	for m in b.level0: b.total += m
 	b.flat_r = Vector2(maxf(-b.box.position.x, b.box.end.x), maxf(-b.box.position.z, b.box.end.z)).length()
 	b._mi = MeshInstance3D.new(); b._mi.mesh = d.mesh; b._mi.material_override = plain; b.add_child(b._mi)
-	if kinds.has(k + "_low"): b._lo = MeshInstance3D.new(); b._lo.mesh = kinds[k + "_low"].mesh; b._lo.material_override = plain; b._lo.visible = false; b.add_child(b._lo)
 	return b
 
 func center() -> Vector2: return Vector2(position.x, position.z)
 
-## Close up: every room. Far away and untouched: a much simpler twin.
-func look(near: bool, inside: bool, in_the_way: bool, g: Garden) -> void:
+## Rooms are only drawn when there's a way to see them.
+func look(inside: bool, in_the_way: bool, g: Garden) -> void:
 	if state != STAND: return
-	near = near or touched or in_the_way
-	if near != detailed and _lo: detailed = near; _mi.visible = near; _lo.visible = not near
-	if near and (touched or in_the_way): _bitten_mat(g)
-	elif near and _mi.material_override != plain: _mi.material_override = plain
-	if near and _mi.mesh.get_surface_count() > 1: _mi.set_surface_override_material(1, null)
-	inside = inside or touched or in_the_way
-	_mi.mesh = _whole(kind) if inside else _shell(kind)
+	if touched or in_the_way: _bitten_mat(g)
+	elif _mi.material_override != plain: _mi.material_override = plain
+	_mi.mesh = _whole(kind) if inside or touched or in_the_way else _shell(kind)
 
 static var _shells := {}
 static func _whole(k: String) -> Mesh: return kinds[k].mesh
@@ -110,6 +105,16 @@ func cell_at(p: Vector3) -> int:                  # p in local space; -1 outside
 
 func solid_at(p: Vector3) -> bool: var i := cell_at(p); return i >= 0 and mass[i] > cell * cell * cell * 0.02 and left[i] > 120
 
+## Somewhere near p that still has wall in it (used by the self-driving weasel).
+func some_wall(p: Vector2) -> Vector2:
+	var l := to_local(Vector3(p.x, 0, p.y)); var best := Vector2.ZERO; var bd := 1e9
+	for i in 50:
+		var q := Vector3(randi() % dims.x, randi() % mini(3, dims.y), randi() % dims.z); var j := int(q.x + dims.x * (q.y + dims.y * q.z))
+		if left[j] < 150 or mass[j] < cell * cell * cell * 0.04: continue
+		var c := lo + (q + Vector3.ONE * 0.5) * cell; var d := Vector2(c.x - l.x, c.z - l.z).length()
+		if d < bd: bd = d; best = Vector2(c.x, c.z)
+	var g := to_global(Vector3(best.x, 0, best.y)); return Vector2(g.x, g.z)
+
 ## Takes a round bite out of it. Returns how much building went down.
 func bite(at: Vector3, r: float) -> float:
 	var p := to_local(at); var a := Vector3i(((p - Vector3.ONE * (r + cell * 1.2) - lo) / cell).floor()); var b := Vector3i(((p + Vector3.ONE * (r + cell * 1.2) - lo) / cell).floor())
@@ -122,12 +127,12 @@ func bite(at: Vector3, r: float) -> float:
 				if was == 0: continue
 				var d := (lo + (Vector3(x, y, z) + Vector3.ONE * 0.5) * cell).distance_to(p) - r
 				var v := int(clampf(0.5 + d / (2.4 * cell), 0.0, 1.0) * 255.0)
-				if v < was: left[i] = v; hit = true; got += mass[i] * (_frac(was) - _frac(v))
-	if hit: _stale = true; eaten += got; touched = touched or got > 0.0
+				if v < was: var m := mass[i] * (_frac(was) - _frac(v)); left[i] = v; hit = true; got += m; now[y] -= m
+	if hit: _stale = true; _dirty = true; eaten += got; touched = touched or got > 0.0
 	return got
 
 func tick(dt: float, g: Garden) -> void:
-	if touched and _mi.material_override != _mat or _mat == null and touched: look(true, true, true, g)
+	if touched and (_mat == null or _mi.material_override != _mat): look(true, true, g)
 	if _stale and _tex: _tex.update(_slices()); _stale = false
 	match state:
 		STAND:
@@ -136,7 +141,7 @@ func tick(dt: float, g: Garden) -> void:
 			if worry > 0.0:
 				worry -= dt; var k := 0.05 + 0.10 * (1.0 - worry); _mi.position = Vector3(sin(worry * 71.0), 0.0, cos(worry * 57.0)) * k
 				if worry <= 0.0: _mi.position = Vector3.ZERO; _go()
-			elif _check <= 0.0: _check = 0.12; _survey()
+			elif _check <= 0.0 and _dirty: _check = 0.16; _dirty = false; _survey()
 		SINK:
 			fall_t += dt; fall_v += G * 0.62 * dt; position.y -= fall_v * dt
 			rotate_object_local(Vector3(tip.y, 0, -tip.x), dt * 0.05 * minf(fall_t, 1.0))
@@ -158,7 +163,7 @@ func _end() -> void: state = GONE; visible = false
 
 ## Is there still enough holding it up? Loose bits drop; a weak storey brings down all above it.
 func _survey() -> void:
-	var now := _levels(); var above := 0.0; var bad := -1; var sum := 0.0
+	var bad := -1; var sum := 0.0
 	for m in now: sum += m
 	var load_ := sum
 	for y in mini(dims.y - 1, int(dims.y * 0.62)):
@@ -208,10 +213,10 @@ func _drop_loose() -> void:
 			if not seen[j] and mass[j] > need and left[j] > 105: seen[j] = 1; q.append(j)
 	var told := 0
 	for i in n:
-		if seen[i] or left[i] == 0 or mass[i] <= 0.0: continue
-		if left[i] <= 105 and _touches(i, seen): continue                    # the ragged edge of something still standing
+		if seen[i] or left[i] == 0: continue
+		if (left[i] <= 105 or mass[i] <= need) and _touches(i, seen): continue                    # the ragged edge of something still standing
 		if mass[i] * _frac(left[i]) > need * 6.0 and told < 7 and randf() < 0.4: told += 1; crumbled.emit(to_global(lo + (Vector3(i % dims.x, (i / dims.x) % dims.y, i / plane) + Vector3.ONE * 0.5) * cell), cell * 0.55, 0)
-		left[i] = 0; _stale = true
+		now[(i / dims.x) % dims.y] -= mass[i] * _frac(left[i]); left[i] = 0; _stale = true
 
 func _touches(i: int, seen: PackedByteArray) -> bool:
 	var x := i % dims.x; var y := (i / dims.x) % dims.y; var z := i / (dims.x * dims.y)
