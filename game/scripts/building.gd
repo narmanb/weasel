@@ -2,6 +2,7 @@ class_name Building
 extends Node3D
 ## Something with walls. Keeps count of every lump that's left, lets him bite pieces out, and knows when it can't stand up any more.
 
+var hint := Vector2.ZERO
 signal crumbled(at: Vector3, size: float, kind: int)                     # a loose bit dropped off
 signal falling(b: Building)                                              # here it comes...
 signal landed(b: Building, points: PackedVector3Array, power: float)    # ...and there it was
@@ -191,6 +192,7 @@ func _go() -> void:
 	rest = transform; touched = true
 	var off := tip.length(); var slender := height / maxf(box.size.x, box.size.z)
 	if off < 0.02: tip = Vector2.from_angle(randf() * TAU)
+	if slender > 1.6 and hint != Vector2.ZERO: tip = tip.normalized() * 0.7 + hint           # falls where the player can watch
 	tip = tip.normalized()
 	if slender > 1.6: state = TOPPLE; tilt = 0.02; fall_v = 0.10; pivot = Vector3(position.x, 0, position.z) + Vector3(tip.x, 0, tip.y) * minf(box.size.x, box.size.z) * 0.42
 	else: state = SINK

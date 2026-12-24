@@ -53,7 +53,7 @@ func toast(t: String) -> void: _toast = t; _toast_t = 0.0
 func note(t: String) -> void: _note = t; _note_t = 0.0
 func floater(t: String, at: Vector3, c: Color) -> void:
 	_floats.append({"t": t, "p": at, "a": 0.0, "c": c.lerp(Color.WHITE, 0.55), "x": randf_range(-20, 20)})
-	if _floats.size() > 6: _floats.pop_front()
+	if _floats.size() > (6 if game.weasel.size < 0.8 else 3): _floats.pop_front()
 
 func _style(c: Color, r: float, border := Color.TRANSPARENT) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new(); s.bg_color = c; s.set_corner_radius_all(int(r)); s.corner_detail = 12; s.anti_aliasing_size = 1.2

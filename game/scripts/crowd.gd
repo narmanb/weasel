@@ -23,6 +23,7 @@ class Person:
 	var speed := 2.2
 	var r := 0.78
 	var jink := 0.0
+	var safe := 0.0               # just been spat out: a sporting head start
 	func pos3() -> Vector3: return Vector3(at.x, y, at.y)
 
 const LOOKS := ["dad", "mum", "gran", "suit"]
@@ -38,6 +39,7 @@ var belly: Array[Person] = []       # currently inside the weasel
 var hush := 0.0
 var shout := 0.0
 var mm_n := 48
+var beat := 0
 
 func setup(g: Node, c: City) -> void:
 	game = g; city = c
@@ -68,10 +70,13 @@ func launch(p: Person, v: Vector3) -> void:
 func tick(dt: float, w: Weasel) -> void:
 	hush -= dt; shout -= dt
 	var h3 := w.head_pos(); var h := Vector2(h3.x, h3.z); var mid := w.chain[20]; var near := 5.0 + w.unit * 26.0; var threat := w.unit > 0.135; var top := clampf(w.cruise() * 0.78, 5.5, 10.5); var far: float = 150.0 + game.cam_dist * 1.9
-	var i := folk.size() - 1
+	var i := folk.size() - 1; beat = (beat + 1) % 3; var step := dt; var close2 := pow(22.0 + game.cam_dist * 0.7, 2.0)
 	while i >= 0:
-		var p := folk[i]; i -= 1
-		var d := p.at - h; var dist := minf(d.length(), (p.at - mid).length())
+		var p := folk[i]; i -= 1; dt = step
+		if p.y <= 0.0 and p.at.distance_squared_to(h) > close2:            # far off, every third frame will do
+			if i % 3 != beat: continue
+			dt = step * 3.0
+		p.safe -= dt; var d := p.at - h; var dist := minf(d.length(), (p.at - mid).length())
 		if dist > far: folk.erase(p); continue
 		if p.y > 0.0 or p.vy > 0.0:                       # airborne
 			p.vy -= 38.0 * dt; p.y += p.vy * dt; p.at += p.vel * dt; p.roll += p.roll_v * dt; p.panic = 1.0; p.phase += dt * 22.0; p.run = 1.0
@@ -107,7 +112,7 @@ func tick(dt: float, w: Weasel) -> void:
 		var sp := p.vel.length()
 		if sp > 0.4: p.yaw = lerp_angle(p.yaw, atan2(p.vel.x, p.vel.y), 1.0 - exp(-dt * 11.0))
 		p.run = lerpf(p.run, clampf(sp / 7.0, 0.0, 1.0) if sp > 3.2 else sp * 0.16, 1.0 - exp(-dt * 8.0)); p.phase += dt * (2.0 + sp * 1.9) if sp > 0.3 else 0.0
-	if folk.size() < TARGET and randf() < dt * 3.0: _arrive()
+	if folk.size() < TARGET and randf() < step * 3.0: _arrive()
 	_draw()
 
 func _cry(p: Person, wet: bool) -> void:

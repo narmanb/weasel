@@ -35,7 +35,7 @@ func _light() -> void:
 	env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.80
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.0; env.tonemap_white = 3.5
-	env.fog_enabled = true; env.fog_light_color = Color(0.93, 0.88, 0.74); env.fog_density = 0.0028; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.15
+	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH; env.fog_depth_curve = 1.15; env.fog_light_color = Color(0.93, 0.88, 0.74); env.fog_density = 0.62; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.15
 	env.glow_enabled = true; env.glow_intensity = 0.45; env.glow_bloom = 0.03; env.glow_hdr_threshold = 1.05
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.03
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)

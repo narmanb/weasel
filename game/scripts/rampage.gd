@@ -69,6 +69,7 @@ func scan(m: Vector3, fwd: Vector2) -> Array:
 		if d < bd: bd = d; best = t; centre = c
 	if edible(0.78):
 		for p: Crowd.Person in crowd.folk.duplicate():
+			if p.safe > 0.0: continue
 			var c := p.pos3() + Vector3.UP * minf(1.6, m.y); var to := c - m; to.y *= 0.25; var d := to.length() - 0.7
 			if d > u * 4.6 or (d > u * 1.2 and absf(fwd.angle_to(Vector2(to.x, to.z))) > 1.35): continue
 			if u > 0.9 and d < u * 2.0 and extra < 5: extra += 1; eat_person(p); continue
@@ -84,7 +85,7 @@ func eat_thing(t: City.Thing, quiet := false) -> void:
 	var d: Dictionary = City.KINDS[t.kind]; var rel := t.r / w.unit; var worth := 1.7 if d.has("car") else (1.4 if d.has("house") else 1.0)
 	var at := t.pos3()
 	city.fly(t, clampf(0.10 + rel * 0.035, 0.11, 0.24))
-	game.gulp(rel, d.name, d.crumb, worth, quiet)
+	game.gulp(rel, "" if t.kind.begins_with("rubble") else d.name, d.crumb, worth, quiet)
 	if d.has("car"): _sound("metal", 2, -3.0, 0.9); if randf() < 0.6: Sfx.play("alarm", -13.0, 1.0)
 	elif d.has("house"): _sound("crunch", 3, 0.0, 0.6); Sfx.play("collapse", -6.0, 1.2); _dust(at + Vector3.UP * 2.0, Vector3(8, 2, 8), 9.0, 12.0, 20); _rocks(at + Vector3.UP * 4.0, d.crumb, 3.0, 26.0); game.shake = maxf(game.shake, 0.4); crowd.scare(t.at, 60.0)
 	elif t.kind in ["picket", "boards", "shed", "bench"]: _sound("crunch", 3, -8.0, 1.5)
@@ -106,7 +107,7 @@ func burped() -> void:
 	if crowd.belly.is_empty(): return
 	var m := w.mouth_pos(); var f := w.forward(); var k := 9.0 + w.unit * 14.0
 	for i in mini(crowd.belly.size(), randi_range(1, 3)):
-		var p: Crowd.Person = crowd.belly.pop_front(); p.wet = true; p.at = Vector2(m.x, m.z) + f * w.unit; p.y = maxf(m.y - 1.5, 0.3); p.down = 0.0; p.panic = 1.0
+		var p: Crowd.Person = crowd.belly.pop_front(); p.wet = true; p.at = Vector2(m.x, m.z) + f * w.unit; p.y = maxf(m.y - 1.5, 0.3); p.down = 0.0; p.panic = 1.0; p.safe = 3.0
 		var a := f.rotated(randf_range(-0.5, 0.5)); crowd.launch(p, Vector3(a.x * k, randf_range(11, 16) + w.unit * 4.0, a.y * k)); crowd.folk.append(p)
 	while crowd.belly.size() > 8: crowd.belly.pop_front()
 	game.hud.note("Oh. They're fine."); Sfx.play("pop", -2.0, 0.8); Sfx.any("scream", 4, -6.0, 1.1); game._puff(m, 8, w.unit * 1.2, Color(0.80, 0.95, 0.80, 0.5))
@@ -137,7 +138,7 @@ func gnaw(_dt: float) -> void:
 func b_gain(got: float) -> float: return pow(got, 1.0 / 3.0) / w.unit * 0.75
 
 func _bitten(b: Building, got: float, at: Vector3, bite: float) -> void:
-	gnaw_wait = 0.17; gnawing = 0.35
+	gnaw_wait = 0.17; gnawing = 0.35; b.hint = Vector2(-sin(game.cam_yaw + 0.5), -cos(game.cam_yaw + 0.5))
 	var col: Color = WALL_CRUMB[b.kind]; w.munch(0.4); w.swallow(0.32); w.speed *= 0.82; w.vel *= 0.82
 	game.gulp_wall(b_gain(got), Building.TITLE[b.kind], col)
 	_rocks(at, col, clampf(bite * 0.13, 0.25, 3.0), bite * 3.2); _dust(at, Vector3.ONE * bite * 0.4, bite * 0.7, bite * 0.9, 9, col.lerp(Color(0.85, 0.80, 0.70), 0.6))
@@ -230,7 +231,7 @@ func _crumb(at: Vector3, size: float, _kind: int) -> void:
 
 func _falls(b: Building) -> void:
 	falling.append(b); fall_puff = 0.0; Sfx.play("collapse", lerpf(-12.0, 0.0, _near(b.position)), 0.7 if b.kind == "tower" else 1.0); crowd.scare(b.center(), 60.0)
-	if b.kind == "tower": game.hud.toast("TIMBERRRR!"); game.hud.note("There goes the office")
+	if b.kind == "tower": game.show_off = 3.4; game.show_at = Vector3(b.position.x + b.tip.x * 30.0, 12.0, b.position.z + b.tip.y * 30.0); game.hud.toast("TIMBERRRR!"); game.hud.note("There goes the office")
 	for i in 5: _rocks(b.position + Vector3(randf_range(-6, 6), randf_range(3, b.height * 0.5), randf_range(-6, 6)), WALL_CRUMB[b.kind], 0.8, 9.0)
 
 func _lands(b: Building, pts: PackedVector3Array, power: float) -> void:
@@ -262,8 +263,10 @@ func _scar(at: Vector3, h: Vector2, rot: float) -> void:
 
 func _sound(n: String, c: int, db: float, pitch: float) -> void: Sfx.any(n, c, db, pitch)
 
+func _lin(c: Color) -> Color: var o := c.srgb_to_linear() * 1.7; o.a = 1.0; return o
+
 func _dust(at: Vector3, box: Vector3, size: float, speed: float, n: int, col := Color(0.80, 0.75, 0.66)) -> void:
 	var c := dust[dust_i]; dust_i = (dust_i + 1) % dust.size(); c.global_position = at; c.emission_box_extents = box; c.amount = n; c.color = Color(col, 0.62); c.scale_amount_min = size * 0.6; c.scale_amount_max = size * 1.15; c.initial_velocity_min = speed * 0.2; c.initial_velocity_max = speed; c.gravity = Vector3.UP * size * 0.12; c.restart()
 
 func _rocks(at: Vector3, col: Color, size: float, speed: float) -> void:
-	var c := rocks[rock_i]; rock_i = (rock_i + 1) % rocks.size(); c.global_position = at; c.color = col.lerp(Color.WHITE, 0.35); c.scale_amount_min = size * 0.3; c.scale_amount_max = size; c.initial_velocity_min = speed * 0.4; c.initial_velocity_max = speed; c.gravity = Vector3.DOWN * maxf(speed * 2.6, 26.0); c.restart()
+	var c := rocks[rock_i]; rock_i = (rock_i + 1) % rocks.size(); c.global_position = at; var mix_ := Gradient.new(); mix_.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT; mix_.offsets = PackedFloat32Array([0.0, 0.3, 0.55, 0.8]); mix_.colors = PackedColorArray([_lin(col), _lin(Color(0.80, 0.75, 0.66)), _lin(Color(0.60, 0.42, 0.26)), _lin(col.darkened(0.35))]); c.color_initial_ramp = mix_; c.scale_amount_min = size * 0.3; c.scale_amount_max = size; c.initial_velocity_min = speed * 0.4; c.initial_velocity_max = speed; c.gravity = Vector3.DOWN * maxf(speed * 2.6, 26.0); c.restart()

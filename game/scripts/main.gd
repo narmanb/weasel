@@ -32,6 +32,9 @@ var locked := false
 var self_wait := 0.0
 var too_big_wait := 0.0
 var wall_wait := 0.0
+var label_wait := 0.0
+var show_off := 0.0             # counts down while something enormous is falling over
+var show_at := Vector3.ZERO
 var pilot_wait := 0.0
 var pilot_goal := Vector2.INF
 var pilot_lost := 0.0
@@ -131,7 +134,7 @@ func gulp(rel: float, what: String, crumb: Color, worth := 1.0, quiet := false) 
 	weasel.munch(0.35 + rel * 0.3)
 	weasel.swallow(0.14 + rel * 0.13)
 	_burst(m, crumb, rel)
-	if rel > 0.25: hud.floater(what, m + Vector3.UP * weasel.unit * 1.6, crumb)
+	if rel > 0.25 and what != "" and (label_wait <= 0.0 or worth > 1.1): label_wait = 0.45 * weasel.fat; hud.floater(what, m + Vector3.UP * weasel.unit * 1.6, crumb)
 	Sfx.any("munch", 4, -4.0, lerpf(1.25, 0.72, weasel.fat))
 	if rel > 1.9 or randf() < 0.035 * (1.0 + weasel.fat): get_tree().create_timer(0.75).timeout.connect(_burp)
 	buzz(18)
@@ -140,7 +143,7 @@ func gulp(rel: float, what: String, crumb: Color, worth := 1.0, quiet := false) 
 func gulp_wall(rel_gain: float, what: String, crumb: Color) -> void:
 	gain(rel_gain); weasel.health = minf(weasel.health + 0.04, 1.0)
 	_burst(weasel.mouth_pos(), crumb, 2.0); Sfx.any("munch", 4, -7.0, lerpf(1.0, 0.6, weasel.fat))
-	if wall_wait <= 0.0: wall_wait = 0.9; hud.floater(["Chunk of %s", "More %s", "%s, medium rare", "Crunchy %s"].pick_random() % what.to_lower(), weasel.mouth_pos() + Vector3.UP * weasel.unit * 1.6, crumb)
+	if wall_wait <= 0.0: wall_wait = 0.9; var say: String = ["Chunk of %s", "More %s", "%s, medium rare", "Crunchy %s"].pick_random() % what.to_lower(); hud.floater(say[0].to_upper() + say.substr(1), weasel.mouth_pos() + Vector3.UP * weasel.unit * 1.6, crumb)
 	if randf() < 0.05: get_tree().create_timer(0.75).timeout.connect(_burp)
 
 func _eat(f: Food) -> void:
@@ -205,7 +208,9 @@ func _make_particles() -> void:
 	for i in 10:
 		var c := CPUParticles3D.new(); c.mesh = quad; c.one_shot = true; c.emitting = false; c.explosiveness = 0.95; c.lifetime = 0.7; c.amount = 7; c.direction = Vector3.UP; c.spread = 85.0; c.scale_amount_curve = swell; c.color_ramp = fade
 		c.damping_min = 3.0; c.damping_max = 6.0; c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(c); puffs.append(c)
-	stars = CPUParticles3D.new(); stars.mesh = chunk; stars.one_shot = true; stars.emitting = false; stars.explosiveness = 0.98; stars.lifetime = 1.3; stars.amount = 60; stars.direction = Vector3.UP; stars.spread = 65.0; stars.scale_amount_curve = shrink
+	var slip := BoxMesh.new(); slip.size = Vector3(1.0, 0.05, 0.62); var st := SurfaceTool.new()             # confetti, held at a slant so it flickers as it spins
+	st.append_from(slip, 0, Transform3D(Basis.from_euler(Vector3(0.9, 0.0, 0.35)), Vector3.ZERO)); var paper := st.commit(); paper.surface_set_material(0, cm)
+	stars = CPUParticles3D.new(); stars.mesh = paper; stars.angular_velocity_min = -900.0; stars.angular_velocity_max = 900.0; stars.angle_max = 360.0; stars.particle_flag_rotate_y = true; stars.one_shot = true; stars.emitting = false; stars.explosiveness = 0.98; stars.lifetime = 1.3; stars.amount = 60; stars.direction = Vector3.UP; stars.spread = 65.0; stars.scale_amount_curve = shrink
 	var g := Gradient.new(); g.offsets = PackedFloat32Array([0, 0.25, 0.5, 0.75, 1]); g.colors = PackedColorArray([Color("ffd34d"), Color("ff6f91"), Color("7ce0c3"), Color("fff3c4"), Color("ff9f45")]); g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
 	stars.color_initial_ramp = g; add_child(stars)
 
@@ -242,7 +247,7 @@ func _process(dt: float) -> void:
 	_hunt(dt)
 	rampage.gnaw(dt)
 	for f in foods: f.tick(dt, weasel)
-	refill += dt; wall_wait -= dt
+	refill += dt; wall_wait -= dt; label_wait -= dt
 	if refill > 0.35:
 		refill = 0.0; _recycle()
 		if foods.size() < food_target(): _spawn()
@@ -417,8 +422,11 @@ func _camera(dt: float) -> void:
 	var ahead := Vector3(w.vel.x, 0, w.vel.y) * lerpf(0.16, 0.05, tall)
 	var goal := w.node_pos(38).lerp(w.node_pos(26), tall) * 0.65 + w.head_pos() * 0.35 + ahead
 	goal.y = w.unit * lerpf(2.2, 3.6, w.fat)
+	show_off = maxf(show_off - dt, 0.0)
+	if show_off > 0.0: var sk := smoothstep(0.0, 0.6, show_off); goal += (show_at - goal).limit_length(cam_dist * 0.30) * sk; cam_dist += want * 0.45 * sk * dt * 2.6          # step back for the big finish
 	cam_focus = cam_focus.lerp(goal, 1.0 - exp(-dt * 8.0))
-	var dir := Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch))
+	var pitch := cam_pitch - 0.10 * smoothstep(1.4, 2.6, w.size_shown)          # a giant deserves a skyline
+	var dir := Vector3(sin(cam_yaw) * cos(pitch), sin(pitch), cos(cam_yaw) * cos(pitch))
 	var p := cam_focus + dir * cam_dist
 	var flat_ := Vector2(p.x, p.z)
 	var indoors := (1.0 - smoothstep(22.0, 27.0, Vector2(cam_focus.x, cam_focus.z).length())) * (1.0 - smoothstep(0.4, 0.6, w.unit))     # keeps out of the hedge
@@ -429,7 +437,7 @@ func _camera(dt: float) -> void:
 	cam.look_at_from_position(p, cam_focus)
 	cam.position += Vector3(sin(t * 61.0), sin(t * 73.0 + 1.0), sin(t * 53.0 + 2.0)) * k
 	cam.near = cam_dist * 0.04; cam.far = 420.0 + cam_dist * 8.0
-	garden.env.fog_density = 0.0028 * pow(minf(26.0 / cam_dist, 1.0), 0.85)          # the bigger he is, the further he sees
+	garden.env.fog_depth_begin = cam_dist * 1.25 + 8.0; garden.env.fog_depth_end = cam_dist * 7.0 + 90.0          # the bigger he is, the further he sees
 	garden.sun.directional_shadow_max_distance = maxf(cam_dist * 2.6, 12.0)
 	RenderingServer.global_shader_parameter_set("focus", Vector4(cam_focus.x, cam_focus.y, cam_focus.z, w.unit * 11.0))
 

@@ -82,6 +82,7 @@ const KINDS := {
 	"shop": {"r": 10.0, "hit": 8.4, "half": 1.4, "name": "Entire bakery", "crumb": Color(0.75, 0.4, 0.3), "house": true},
 	"tower": {"r": 32.0, "hit": 12.5, "name": "Office block", "crumb": Color(0.75, 0.7, 0.62), "house": true},
 }
+const WARM := ["bungalow", "brick", "tower"]
 const WHEELS := {"hatch": Vector4(2.15, -2.15, 0.70, 1.60), "pickup": Vector4(2.75, -2.75, 0.82, 1.78), "van": Vector4(2.75, -2.75, 0.78, 1.80), "bus": Vector4(5.6, -5.2, 1.0, 2.2)}
 const HASH := 16.0
 
@@ -89,6 +90,7 @@ var garden: Garden
 var batches := {}
 var order: Array[Batch] = []
 var hash_ := {}                      # Vector2i -> Array[Thing]
+var lots := {}                       # Vector2i -> [[house, middle, half size], ...]
 var active: Array[Thing] = []        # things in motion
 var traffic: Array[Thing] = []
 var houses: Array[Thing] = []
@@ -97,6 +99,7 @@ var close: Array[Thing] = []         # within reach this frame
 var street_parts := {}
 var kit := {}
 var turn_ := 0
+var back_ := 0
 var promote_wait := 0.0
 var view_from := Vector2.ZERO
 var view_far := 60.0
@@ -104,6 +107,7 @@ var flights: Array[Dictionary] = []
 var flight_nodes: Array[MultiMeshInstance3D] = []
 var flight_i := 0
 var mats := {}
+var backdrop: Array[MultiMeshInstance3D] = []
 signal building_ready(b: Building)
 
 func setup(g: Garden) -> void:
@@ -130,6 +134,35 @@ func setup(g: Garden) -> void:
 		var v := _view(null, null, true); v.multimesh.instance_count = 1; v.visible = false; flight_nodes.append(v)
 	_plan()
 	for b in order: _grow(b)
+	_backdrop()
+	var warm: Array[Building] = []                                  # let the phone prepare every broken wall now instead of mid-rampage
+	for k: String in WARM: var b := Building.make(k); b.position = Vector3(0, -400, 0); add_child(b); b._bitten_mat(g); b._mi.mesh = Building._whole(k); warm.append(b)
+	get_tree().create_timer(0.6).timeout.connect(func() -> void: for b in warm: b.queue_free())
+
+## The rest of town, far enough away to be scenery: never touched, never moved, drawn a district at a time.
+func _backdrop() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 7; var kinds := ["brick", "blue", "cream", "bungalow"]; var spots := {}
+	for k in range(-9, 11):
+		for side: float in [1.0, -1.0]:
+			for bx in range(-4, 5):
+				for i in 6:
+					var at := Vector2(bx * BLOCK - 75.0 + i * 30.0, STREET_Z + k * PITCH + side * 24.0)
+					if absf(at.x) < 300.0 and k > -4 and k < 4: continue
+					var part := Vector2i(clampi(int(floor((at.x + 325.0) / 650.0)), -1, 1), clampi(int(floor((at.y + 270.0) / 630.0)), -1, 1)); var kind: String = kinds[rng.randi() % 4]
+					var c := rng.randf_range(0.88, 1.06); _spot(spots, part, kind, Transform3D(Basis(Vector3.UP, PI if side > 0.0 else 0.0), Vector3(at.x, 0, at.y)), Color(c, c, c, 1))
+					for n in 2: _spot(spots, part, "tree", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.9, 1.4)), Vector3(at.x + rng.randf_range(-14, 14), 0.25, at.y + side * rng.randf_range(15, 24))), Color.WHITE)
+					_spot(spots, part, "trunk", spots[part]["tree"][-1][0], Color.WHITE)
+	for part: Vector2i in spots:
+		for kind: String in spots[part]:
+			var l: Array = spots[part][kind]; var v := (_view(garden.parts["crown_far"], batches["tree"].views[1].material_override, false) if kind == "tree" else (_view(garden.parts["trunk_far"], garden.scenery_mat, false) if kind == "trunk" else _view(Building.kinds[kind + "_low"].mesh, Building.far_mat, false)))
+			v.multimesh.instance_count = l.size(); var box := AABB(l[0][0].origin, Vector3.ZERO)
+			for i in l.size(): v.multimesh.set_instance_transform(i, l[i][0]); v.multimesh.set_instance_custom_data(i, l[i][1]); box = box.expand(l[i][0].origin)
+			v.custom_aabb = box.grow(16.0); v.visible = false; backdrop.append(v)
+
+func _spot(o: Dictionary, part: Vector2i, kind: String, x: Transform3D, c: Color) -> void:
+	if not o.has(part): o[part] = {}
+	if not o[part].has(kind): o[part][kind] = []
+	o[part][kind].append([x, c])
 
 func _view(mesh: Mesh, m: Material, shadow: bool) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = mesh
@@ -149,7 +182,10 @@ func add(kind: String, at: Vector2, rot := 0.0, sc := 1.0, tint := Color.WHITE) 
 	t.kind = kind; t.at = at; t.rot = rot; t.sc = sc; t.r = d.r * sc; t.hit = d.hit * sc; t.half = d.get("half", 0.0) * sc; t.tint = tint; t.loose = d.get("loose", false)
 	t.along = Vector2(sin(rot), cos(rot)) if d.has("car") else Vector2(cos(rot), -sin(rot))
 	t.batch = batches[kind]; t.batch.things.append(t); _file(t)
-	if d.has("house"): houses.append(t)
+	if d.has("house"):
+		houses.append(t); var bx: AABB = Building.kinds[kind + "_low"].mesh.get_aabb(); var c := Vector2(bx.get_center().x, bx.get_center().z).rotated(-rot) + at; var h := Vector2(bx.size.x, bx.size.z) * 0.5
+		for x in range(int(floor((c.x - h.x - 1.0) / 32.0)), int(floor((c.x + h.x + 1.0) / 32.0)) + 1):
+			for y in range(int(floor((c.y - h.y - 1.0) / 32.0)), int(floor((c.y + h.y + 1.0) / 32.0)) + 1): lots.get_or_add(Vector2i(x, y), []).append([t, c, h])
 	return t
 
 func _file(t: Thing) -> void:
@@ -305,7 +341,9 @@ func tick(dt: float, w: Weasel, cam: Camera3D, cam_dist: float) -> void:
 	var here := w.chain[Weasel.TRUNK]
 	view_from = here; view_far = clampf(cam_dist * 9.0, 130.0, 1200.0)
 	close = around(w.chain[20], w.body_length() * 0.55 + w.unit * 9.0)
-	for i in 3: _pack(order[turn_]); turn_ = (turn_ + 1) % order.size()
+	var work := 0
+	while work < 110: work += order[turn_].things.size() + 12; _pack(order[turn_]); turn_ = (turn_ + 1) % order.size()       # a little filing every frame
+	back_ = (back_ + 1) % backdrop.size(); var v := backdrop[back_]; var c3 := v.custom_aabb; v.visible = Vector2(maxf(absf(here.x - c3.get_center().x) - c3.size.x * 0.5, 0.0), maxf(absf(here.y - c3.get_center().z) - c3.size.z * 0.5, 0.0)).length() < cam_dist * 7.0 + 90.0
 	_houses(dt, w, cam)
 	_traffic(dt, w)
 	var i := active.size() - 1
@@ -420,10 +458,12 @@ func push_out(p: Vector2, r: float) -> Vector2:
 				if t.flat_ > 0.0 or t.y > 1.0 or t.kind == "pool" or KINDS[t.kind].has("house"): continue
 				var q := p - t.nearest(p); var m := t.hit + r
 				if q.length() < m and q.length() > 0.001: p += q.normalized() * (m - q.length())
-	for t in houses:
-		if absf(t.at.x - p.x) > 26.0 or absf(t.at.y - p.y) > 20.0: continue
-		var bx: AABB = Building.kinds[t.kind + "_low"].mesh.get_aabb(); var c := Vector2(bx.get_center().x, bx.get_center().z).rotated(-t.rot) + t.at; var h := Vector2(bx.size.x, bx.size.z) * 0.5 + Vector2.ONE * (r - 0.8); var q := p - c
-		if absf(q.x) < h.x and absf(q.y) < h.y:
-			if h.x - absf(q.x) < h.y - absf(q.y): p.x = c.x + signf(q.x) * h.x
-			else: p.y = c.y + signf(q.y) * h.y
+	var near: Variant = lots.get(Vector2i((p / 32.0).floor()))
+	if near != null:
+		for l: Array in near:
+			if l[0].gone: continue
+			var q: Vector2 = p - l[1]; var h: Vector2 = l[2] + Vector2.ONE * (r - 0.8)
+			if absf(q.x) < h.x and absf(q.y) < h.y:
+				if h.x - absf(q.x) < h.y - absf(q.y): p.x = l[1].x + signf(q.x) * h.x
+				else: p.y = l[1].y + signf(q.y) * h.y
 	return p.clamp(BOUNDS.position, BOUNDS.end)
