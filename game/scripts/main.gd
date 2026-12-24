@@ -33,6 +33,7 @@ var self_wait := 0.0
 var too_big_wait := 0.0
 var wall_wait := 0.0
 var label_wait := 0.0
+var edge_wait := 0.0
 var show_off := 0.0             # counts down while something enormous is falling over
 var show_at := Vector3.ZERO
 var pilot_wait := 0.0
@@ -116,7 +117,7 @@ func _recycle() -> void:            # left behind on the other side of a hedge? 
 func edible(f: Food) -> bool: return f.r < weasel.unit * 2.75
 
 func gain(rel_gain: float) -> void:
-	var g := 0.0056 * rel_gain / (1.0 + maxf(weasel.size - 1.0, 0.0) * 0.9)
+	var g := 0.0056 * rel_gain / (1.0 + maxf(weasel.size - 1.0, 0.0) * 0.4 + smoothstep(1.22, 1.42, weasel.size) * 2.7)      # walls are filling
 	var before := weasel.tier()
 	if weasel.size < MAX_SIZE and weasel.size + g >= MAX_SIZE: hud.toast("STREET FULL"); hud.note("Of weasel.")
 	weasel.set_size(minf(weasel.size + g, MAX_SIZE))
@@ -164,6 +165,8 @@ func _tier_up() -> void:
 	stars.global_position = weasel.node_pos(34) + Vector3.UP * weasel.radius(); stars.scale_amount_min = weasel.unit * 0.5; stars.scale_amount_max = weasel.unit * 1.3
 	stars.initial_velocity_min = weasel.unit * 18.0; stars.initial_velocity_max = weasel.unit * 42.0; stars.gravity = Vector3.DOWN * weasel.unit * 60.0; stars.restart()
 	shake = 0.4; buzz(60)
+	var tip: String = {3: "The gate's open. Just saying.", 6: "Those houses look crumbly...", 9: "What about that tower?"}.get(weasel.tier(), "")
+	if tip != "": get_tree().create_timer(2.2).timeout.connect(func() -> void: hud.note(tip))
 
 func set_size_test(s: float) -> void:
 	weasel.set_size(minf(s, MAX_SIZE)); weasel.shift_rolls(1.0)
@@ -291,6 +294,7 @@ func _autopilot(dt: float) -> void:
 	pilot_wait -= dt
 	var pick := [Vector2.INF, 1e9]
 	var rate := func(at: Vector2, r: float, bonus := 0.0) -> void:
+		if not City.BOUNDS.grow(-u * 3.0).has_point(at): return
 		var to := at - h; var c := to.length() + absf(weasel.forward().angle_to(to)) * u * 7.0 - r * 2.0 - bonus
 		if c < pick[1]: pick[1] = c; pick[0] = at
 	for f in foods:
@@ -381,6 +385,8 @@ func _collide(dt: float) -> void:
 				var mv := q.normalized() * (br - q.length()) * 0.55
 				w.chain[j] += mv; w.chain[j + 1] += mv
 	var at := w.chain[Weasel.TRUNK]; var edge := City.BOUNDS.grow(-w.unit * 1.5); var kept := at.clamp(edge.position, edge.end)
+	if kept != at and edge_wait <= 0.0: edge_wait = 6.0; hud.note("That's the end of the test street!")
+	edge_wait -= dt
 	if kept != at: w.chain[Weasel.TRUNK] = kept; w.vel -= (at - kept).normalized() * maxf(w.vel.dot((at - kept).normalized()), 0.0)
 	if self_wait <= 0.0 and w.speed > 0.4 * w.cruise():
 		var m2 := Vector2(w.mouth_pos().x, w.mouth_pos().z)

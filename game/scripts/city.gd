@@ -144,7 +144,7 @@ func setup(g: Garden) -> void:
 	_backdrop()
 	var warm: Array[Building] = []                                  # let the phone prepare every broken wall now instead of mid-rampage
 	for k: String in WARM: var b := Building.make(k); b.position = Vector3(0, -400, 0); add_child(b); b._bitten_mat(g); b._mi.mesh = Building._whole(k); warm.append(b)
-	get_tree().create_timer(0.6).timeout.connect(func() -> void: for b in warm: b.queue_free())
+	var tw := create_tween(); tw.tween_interval(0.6); tw.tween_callback(func() -> void: for b in warm: b.queue_free())
 
 ## The rest of town, far enough away to be scenery: never touched, never moved, drawn a district at a time.
 func _backdrop() -> void:
@@ -378,13 +378,13 @@ func _houses(dt: float, w: Weasel, cam: Camera3D) -> void:
 	promote_wait -= dt
 	var here := w.chain[Weasel.TRUNK]; var giant := KINDS.brick.r < w.unit * 2.75
 	if promote_wait <= 0.0:
-		promote_wait = 0.2
+		promote_wait = 0.2; var built := false
 		var reach := minf(26.0 + w.unit * 30.0, 66.0)
 		for t in houses:
 			var d := t.nearest(here).distance_to(here) - t.hit
-			if t.home == null and d < reach and (t.kind == "tower" or not giant):
+			if t.home == null and not built and d < reach and (t.kind == "tower" or not giant):
 				var b := Building.make(t.kind); b.position = Vector3(t.at.x, 0, t.at.y); b.rotation.y = t.rot; add_child(b); t.home = b; near_houses.append(b); _show(t, true)
-				b._mi.set_instance_shader_parameter("tint", Vector3(t.tint.r, t.tint.g, t.tint.b)); building_ready.emit(b)
+				b._mi.set_instance_shader_parameter("tint", Vector3(t.tint.r, t.tint.g, t.tint.b)); building_ready.emit(b); built = true; promote_wait = 0.03          # one at a time, no hiccups
 			elif t.home and not t.home.touched and (d > reach * 1.35 or (giant and t.kind != "tower")): near_houses.erase(t.home); t.home.queue_free(); t.home = null; _pack(t.batch)
 	var eye := cam.global_position; var foc := w.head_pos()
 	for b in near_houses:

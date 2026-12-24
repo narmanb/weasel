@@ -3,6 +3,8 @@ extends Node3D
 ## Something with walls. Keeps count of every lump that's left, lets him bite pieces out, and knows when it can't stand up any more.
 
 var hint := Vector2.ZERO
+var _job := -1
+var _found := []
 signal crumbled(at: Vector3, size: float, kind: int)                     # a loose bit dropped off
 signal falling(b: Building)                                              # here it comes...
 signal landed(b: Building, points: PackedVector3Array, power: float)    # ...and there it was
@@ -134,6 +136,7 @@ func bite(at: Vector3, r: float) -> float:
 
 func tick(dt: float, g: Garden) -> void:
 	if touched and (_mat == null or _mi.material_override != _mat): look(true, true, g)
+	if _job != -1 and WorkerThreadPool.is_task_completed(_job): _apply_loose()
 	if _stale and _tex: _tex.update(_slices()); _stale = false
 	match state:
 		STAND:
@@ -198,28 +201,44 @@ func _go() -> void:
 	else: state = SINK
 	falling.emit(self)
 
+## Which bits no longer hang on to anything that stands on the ground? Worked out on another core, applied when it's ready.
 func _drop_loose() -> void:
-	var n := left.size(); var seen := PackedByteArray(); seen.resize(n); var q := PackedInt32Array(); var need := cell * cell * cell * 0.015; var plane := dims.x * dims.y
-	for z in dims.z:
-		for x in dims.x:
-			for y in mini(2, dims.y):
-				var i := x + dims.x * (y + dims.y * z)
-				if mass[i] > need and left[i] > 105 and not seen[i]: seen[i] = 1; q.append(i)
+	if _job != -1: return
+	_found = []; _job = WorkerThreadPool.add_task(_find_loose.bind(left.duplicate(), mass, dims, cell, _found))
+
+static func _find_loose(was: PackedByteArray, weight: PackedFloat32Array, size: Vector3i, cl: float, out: Array) -> void:
+	var n := was.size(); var seen := PackedByteArray(); seen.resize(n); var q := PackedInt32Array(); var need := cl * cl * cl * 0.015; var row := size.x; var plane := size.x * size.y
+	for z in size.z:
+		for x in size.x:
+			for y in mini(2, size.y):
+				var i := x + row * y + plane * z
+				if weight[i] > need and was[i] > 105: seen[i] = 1; q.append(i)
 	var h := 0
 	while h < q.size():
-		var i := q[h]; h += 1; var x := i % dims.x; var y := (i / dims.x) % dims.y; var z := i / plane
-		for d in [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1]]:
-			var a: int = x + d[0]; var b: int = y + d[1]; var c: int = z + d[2]
-			if a < 0 or b < 0 or c < 0 or a >= dims.x or b >= dims.y or c >= dims.z: continue
-			var j := a + dims.x * (b + dims.y * c)
-			if not seen[j] and mass[j] > need and left[j] > 105: seen[j] = 1; q.append(j)
-	var told := 0
+		var i := q[h]; h += 1; var x := i % row; var y := (i / row) % size.y; var z := i / plane
+		for c in range(maxi(z - 1, 0), mini(z + 2, size.z)):
+			for b in range(maxi(y - 1, 0), mini(y + 2, size.y)):
+				for a in range(maxi(x - 1, 0), mini(x + 2, size.x)):
+					if absi(a - x) + absi(b - y) + absi(c - z) > 2: continue
+					var j := a + row * b + plane * c
+					if not seen[j] and weight[j] > need and was[j] > 105: seen[j] = 1; q.append(j)
+	var loose := PackedInt32Array()
 	for i in n:
-		if seen[i] or left[i] == 0: continue
-		if (left[i] <= 105 or mass[i] <= need) and _touches(i, seen): continue                    # the ragged edge of something still standing
+		if seen[i] or was[i] == 0: continue
+		if was[i] <= 105 or weight[i] <= need:                                          # the ragged edge of something still standing
+			var x := i % row; var y := (i / row) % size.y; var z := i / plane
+			if (x > 0 and seen[i - 1]) or (x < size.x - 1 and seen[i + 1]) or (y > 0 and seen[i - row]) or (y < size.y - 1 and seen[i + row]) or (z > 0 and seen[i - plane]) or (z < size.z - 1 and seen[i + plane]): continue
+		loose.append(i)
+	out.append(loose)
+
+func _apply_loose() -> void:
+	WorkerThreadPool.wait_for_task_completion(_job); _job = -1
+	if _found.is_empty() or state != STAND: return
+	var told := 0; var need := cell * cell * cell * 0.015; var plane := dims.x * dims.y
+	for i: int in _found[0]:
+		if left[i] == 0: continue
 		if mass[i] * _frac(left[i]) > need * 6.0 and told < 7 and randf() < 0.4: told += 1; crumbled.emit(to_global(lo + (Vector3(i % dims.x, (i / dims.x) % dims.y, i / plane) + Vector3.ONE * 0.5) * cell), cell * 0.55, 0)
 		now[(i / dims.x) % dims.y] -= mass[i] * _frac(left[i]); left[i] = 0; _stale = true
 
-func _touches(i: int, seen: PackedByteArray) -> bool:
-	var x := i % dims.x; var y := (i / dims.x) % dims.y; var z := i / (dims.x * dims.y)
-	return (x > 0 and seen[i - 1]) or (x < dims.x - 1 and seen[i + 1]) or (y > 0 and seen[i - dims.x]) or (y < dims.y - 1 and seen[i + dims.x]) or (z > 0 and seen[i - dims.x * dims.y]) or (z < dims.z - 1 and seen[i + dims.x * dims.y])
+func _exit_tree() -> void:
+	if _job != -1: WorkerThreadPool.wait_for_task_completion(_job); _job = -1
