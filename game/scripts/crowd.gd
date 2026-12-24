@@ -69,7 +69,7 @@ func launch(p: Person, v: Vector3) -> void:
 
 func tick(dt: float, w: Weasel) -> void:
 	hush -= dt; shout -= dt
-	var h3 := w.head_pos(); var h := Vector2(h3.x, h3.z); var mid := w.chain[20]; var near := 5.0 + w.unit * 26.0; var threat := w.unit > 0.135; var top := clampf(w.cruise() * 0.78, 5.5, 10.5); var far: float = 150.0 + game.cam_dist * 1.9
+	var h3 := w.head_pos(); var h := Vector2(h3.x, h3.z); var mid := w.chain[20]; var near := 5.0 + w.unit * 26.0; var threat := w.unit > 0.135; var top := clampf(w.cruise() * 0.74, 5.5, 10.5); var far: float = 150.0 + game.cam_dist * 1.9
 	var i := folk.size() - 1; beat = (beat + 1) % 3; var step := dt; var close2 := pow(22.0 + game.cam_dist * 0.7, 2.0)
 	while i >= 0:
 		var p := folk[i]; i -= 1; dt = step
@@ -101,6 +101,7 @@ func tick(dt: float, w: Weasel) -> void:
 			want = away.rotated(p.think) * top * (0.85 + 0.15 * p.speed / 2.8)
 			p.panic = move_toward(p.panic, 1.0, dt * 6.0)
 			if randf() < dt * 0.10: _cry(p, p.wet)
+			if threat and dist < near * 0.7 and p.run > 0.7 and randf() < dt * 0.22: p.down = 0.9; p.vel *= 1.15; Sfx.play_at("thud%d" % randi_range(1, 3), p.pos3(), -12.0, 1.8)      # panic and shoelaces don't mix
 		else:
 			p.panic = move_toward(p.panic, 0.0, dt * 1.2); p.think -= dt
 			if p.think <= 0.0: p.think = randf_range(3.0, 9.0); p.dir = -p.dir if randf() < 0.25 else p.dir; p.speed = 0.0 if randf() < 0.2 else randf_range(1.7, 2.8)

@@ -20,6 +20,8 @@ var dust_i := 0
 var rocks: Array[CPUParticles3D] = []
 var rock_i := 0
 var geyser: CPUParticles3D
+var billows: Array[CPUParticles3D] = []      # the big rolling clouds, kept for things that fall down
+var billow_i := 0
 var falling: Array[Building] = []
 var fall_puff := 0.0
 var boast := 0.0
@@ -35,6 +37,10 @@ func setup(g: Node) -> void:
 	for i in 5:
 		var c := CPUParticles3D.new(); c.mesh = puff; c.one_shot = true; c.emitting = false; c.explosiveness = 0.8; c.lifetime = 2.3; c.amount = 22; c.direction = Vector3.UP; c.spread = 88.0; c.scale_amount_curve = swell; c.color_ramp = fade; c.damping_min = 2.0; c.damping_max = 5.0
 		c.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(c); dust.append(c)
+	var roll := Curve.new(); roll.add_point(Vector2(0, 0.45)); roll.add_point(Vector2(0.10, 1.0)); roll.add_point(Vector2(1, 1.5))
+	for i in 4:
+		var c := CPUParticles3D.new(); c.mesh = puff; c.one_shot = true; c.emitting = false; c.explosiveness = 0.86; c.lifetime = 4.2; c.amount = 24; c.direction = Vector3.UP; c.spread = 66.0; c.scale_amount_curve = roll; c.color_ramp = fade; c.damping_min = 3.0; c.damping_max = 7.0
+		c.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(c); billows.append(c)
 	var shrink := Curve.new(); shrink.add_point(Vector2(0, 1)); shrink.add_point(Vector2(0.75, 0.9)); shrink.add_point(Vector2(1, 0))
 	var lump: Mesh = parts["rubble_a"].duplicate(); var lm := StandardMaterial3D.new(); lm.vertex_color_use_as_albedo = true; lm.roughness = 0.95; lump.surface_set_material(0, lm)
 	for i in 5:
@@ -251,7 +257,7 @@ func _lands(b: Building, pts: PackedVector3Array, power: float) -> void:
 		if i % 2 == 0 or not tall: _dust(p + Vector3.UP * 2.0, Vector3(h.x, 1.5, h.y), 8.0 * power, 11.0, 26)
 		for n in int((7.0 if tall else 13.0) * left) + 1:
 			var a := randf() * TAU; var q := p + Vector3(randf_range(-h.x, h.x), randf_range(0.5, 5.0), randf_range(-h.y, h.y))
-			city.drop("rubble_b" if brick and randf() < 0.65 else "rubble_a", q, randf_range(1.0, 2.5) * (1.7 if tall else 1.0), Vector3(cos(a) * randf_range(2, 9), randf_range(5, 16), sin(a) * randf_range(2, 9)))
+			city.drop("rubble_b" if brick and randf() < 0.65 else "rubble_a", q, randf_range(1.0, 2.5) * (2.6 if tall else 1.0), Vector3(cos(a) * randf_range(2, 9), randf_range(5, 16), sin(a) * randf_range(2, 9)))
 		var p2 := Vector2(p.x, p.z)
 		for t in city.around(p2, h.x * 0.9):
 			if not City.KINDS[t.kind].has("house") and not t.kind.begins_with("rubble"): city.squash(t)
@@ -260,11 +266,21 @@ func _lands(b: Building, pts: PackedVector3Array, power: float) -> void:
 		for f in crowd.folk:
 			if f.at.distance_to(p2) < h.length() + 5.0 and f.y <= 0.0: var e := (f.at - p2).normalized() * randf_range(8, 15); crowd.launch(f, Vector3(e.x, randf_range(10, 17), e.y))
 	_scar(pts[0], h * 1.02, b.rotation.y)
+	if tall:                                                                       # a cloud rolls out along the whole length of it
+		for i in 4: get_tree().create_timer(0.02 + i * 0.09).timeout.connect(_crash.bind(pts[0].lerp(pts[-1], (i + 0.3) / 3.4), atan2(b.tip.x, b.tip.y), pts[0].distance_to(pts[-1]) * 0.16, h.x))
+	else: _billow(pts[0] + Vector3.UP * 1.5, b.rest.basis.get_euler().y, Vector3(h.x, 1.5, h.y), 7.5, 13.0)
 	house_bill += 1
 	if house_bill % 10 == 0: game.hud.note("%d buildings and counting" % house_bill)
 	if not tall and (boast <= 0.0 or b.kind == "shop"):
 		boast = 6.0; game.hud.toast(["HOUSE DOWN!", "DEMOLISHED!", "OPEN PLAN!", "NO MORE MORTGAGE!"][house_bill % 4] if b.kind != "shop" else "BAKERY CLOSED!")
 	crowd.scare(b.center(), 80.0)
+
+func _crash(at: Vector3, yaw: float, half: float, wide: float) -> void:
+	_billow(at + Vector3.UP * 3.0, yaw, Vector3(wide * 1.2, 4.0, half), 21.0, 40.0); _rocks(at + Vector3.UP * 5.0, WALL_CRUMB["tower"], 3.4, 34.0); Sfx.any("thud", 3, -4.0, 0.5); game.shake = maxf(game.shake, 0.9 * _near(at))
+
+func _billow(at: Vector3, yaw: float, box: Vector3, size: float, speed: float) -> void:
+	var c := billows[billow_i]; billow_i = (billow_i + 1) % billows.size(); c.global_position = at; c.rotation.y = yaw; c.emission_box_extents = box; c.color = Color(0.70, 0.62, 0.52, 1.0)
+	c.scale_amount_min = size * 0.65; c.scale_amount_max = size * 1.2; c.initial_velocity_min = speed * 0.25; c.initial_velocity_max = speed; c.gravity = Vector3.UP * size * 0.10; c.restart()
 
 func _scar(at: Vector3, h: Vector2, rot: float) -> void:
 	var q := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = h * 2.3; q.mesh = p; q.material_override = scar_mat; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; q.position = Vector3(at.x, 0.03, at.z); q.rotation.y = rot; add_child(q)
