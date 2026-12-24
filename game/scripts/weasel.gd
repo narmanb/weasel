@@ -459,14 +459,14 @@ func _step_fat(dt: float) -> void:
 	if dt <= 0.0: return
 	var hz := lerpf(4.0, 1.45, smoothstep(0.0, 1.0, fat)) / (1.0 + 0.25 * maxf(size_shown - 1.0, 0.0))
 	var w := TAU * hz
-	var damp := 2.0 * lerpf(0.26, 0.13, fat) * w
-	var gain := smoothstep(0.03, 0.55, fat) * 0.85
-	var lim := unit * girth * 0.30
+	var damp := 2.0 * lerpf(0.22, 0.10, fat) * w
+	var gain := smoothstep(0.03, 0.55, fat) * 1.15
+	var lim := unit * girth * 0.40
 	var link := w * w * 1.6
 	var pw := w * 1.45
 	var o := global_position
 	var tw := absf(yaw_rate) / 5.0
-	var turn_gain := 0.55 + 0.9 * clampf(tw, 0.0, 1.0)
+	var turn_gain := 0.45 + 1.05 * clampf(tw, 0.0, 1.0)
 	var old := jig.duplicate()
 	var oldp := pulse.duplicate()
 	for i in range(TAIL - 2, NODES):
