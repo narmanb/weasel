@@ -26,36 +26,33 @@ def car(kind):
         else:
             q = p.copy(); q[..., 0] = x / (1 - .04 * sat((y - 1.6) / 4.)); b = rbox(q, (0, 3.75, 0), (2.25, 3.25, L), .55)
         return m, b, ax
-    def fn(p):
-        m, b, ax = shape(p); x, y, z = xyz(p); az = np.abs(z)
-        wz = np.where(z > 0, z - WZ, z + WZ + (0 if kind != 'bus' else -.4)); well = np.maximum(np.sqrt((y - WR) ** 2 + wz ** 2) - WR * 1.20, .62 * (1.5 if kind != 'bus' else 2.2) - ax)
-        o = F(.03).add(b, PAINT); o.cut(well, None, .06)
-        hw = {'hatch': 1.60, 'pickup': 1.78, 'van': 1.80, 'bus': 2.2}[kind]
-        side = cylx(p * v(1, 1, 1) * 1.0, (0, 0, 0), 1, 1) * 0 + 9
-        w = np.maximum(np.sqrt((y - WR) ** 2 + wz ** 2) - WR, np.abs(ax - hw + .28) - .26); w = smax(np.sqrt((y - WR) ** 2 + wz ** 2) - WR, np.abs(ax - hw + .28) - .26, .12); hub = cmix(RUBBER, CHROME, sstep(WR * .60, WR * .54, np.sqrt((y - WR) ** 2 + wz ** 2)))
-        o.add(w, PAINT, 0, .01)
-        fl = L - .02; bump = rbox(m, (0, .62 if kind != 'bus' else .85, fl), (hw - .18, .17, .18), .15); bump = np.minimum(bump, rbox(m, (0, .62 if kind != 'bus' else .85, -fl), (hw - .18, .17, .18), .15)); o.add(bump, PAINT, .02, .01)
-        mz, my = {'hatch': (1.05, 1.62), 'pickup': (1.75, 1.95), 'van': (2.75, 2.1), 'bus': (8.2, 2.9)}[kind]; o.add(ellipsoid(m, (hw + .16, my, mz), (.22, .16, .12)), PAINT, .04, .01)
-        if kind == 'hatch': [o.add(rbox(m, (1.60, 1.42, z0), (.06, .045, .16), .04), CHROME, .01, .01) for z0 in (-.05, -1.2)]
-        return o
-    def marks(p):
-        m = mirror(p); x, y, z = xyz(p); ax = np.abs(x)
-        if kind == 'hatch':
-            slope = z - .22 * (2.3 - y); s = np.minimum(rbox(np.stack([x * 0, y, slope], -1), (0, 2.13, .22), (1, .36, .66), .14), rbox(np.stack([x * 0, y, z - .12 * (y - 2.3)], -1), (0, 2.13, -1.28), (1, .36, .60), .14)); s = np.maximum(s, 1.0 - ax); f = np.maximum(rbox(np.stack([x, y, z * 0], -1), (0, 2.13, 0), (1.12, .40, 1), .16), .75 - np.abs(z + .55)); g = np.minimum(s, f)
-            l = np.minimum(sphere(m, (1.12, 1.18, 3.30), .32), ellipsoid(m, (1.32, 1.28, -3.30), (.26, .20, .3))); t = np.maximum(rbox(p, (0, 1.10, 3.35), (.62, .13, .3), .08), -9 - x)
-        elif kind == 'pickup':
-            s = np.maximum(np.minimum(rbox(np.stack([x * 0, y, z - .22 * (2.6 - y)], -1), (0, 2.58, .85), (1, .36, .58), .1), rbox(np.stack([x * 0, y, z], -1), (0, 2.58, -.52), (1, .36, .52), .1)), 1.05 - ax); f = np.maximum(rbox(np.stack([x, y, z * 0], -1), (0, 2.58, 0), (1.25, .38, 1), .12), .9 - np.abs(z - .35)); g = np.minimum(s, f)
-            l = np.minimum(rbox(m, (1.36, 1.42, 4.35), (.26, .2, .3), .08), rbox(m, (1.60, 1.38, -4.35), (.14, .28, .3), .05)); t = rbox(p, (0, 1.40, 4.35), (.92, .22, .3), .06)
-        elif kind == 'van':
-            s = np.maximum(rbox(np.stack([x * 0, y, z - .45 * (2.6 - y)], -1), (0, 2.72, 2.15), (1, .44, .72), .12), 1.2 - ax); f = np.maximum(rbox(np.stack([x, y, z * 0], -1), (0, 2.62, 0), (1.42, .56, 1), .14), 2.7 - z); bk = np.maximum(np.minimum(rbox(np.stack([ax, y, z * 0], -1), (.72, 2.75, 0), (.55, .42, 1), .1), 9), z + 3.8); g = np.minimum(np.minimum(s, f), bk)
-            l = np.minimum(rbox(m, (1.36, 1.28, 4.3), (.28, .22, .35), .1), rbox(m, (1.68, 1.55, -4.3), (.12, .45, .3), .05)); t = np.minimum(rbox(p, (0, 1.22, 4.3), (.85, .15, .35), .06), np.maximum(y - .92, 9 * 0 + .2 - ax))
-        else:
-            zz = np.where(z > 4.2, 9., z); r = (z + 7.9) % 2.05 - 1.02; s = lambda yc: np.maximum(np.maximum(rbox(np.stack([x * 0, y, r], -1), (0, yc, 0), (1, .62, .86), .14), 1.6 - ax), np.abs(z + .3) - 8.1); f = np.minimum(rbox(np.stack([x, y, z * 0], -1), (0, 5.55, 0), (1.85, .62, 1), .2), rbox(np.stack([x, y, z * 0], -1), (0, 2.75, 0), (1.85, .85, 1), .2)); f = np.maximum(f, 7.9 - np.abs(z)); g = np.minimum(np.minimum(s(2.85), s(5.55)), f)
-            l = np.minimum(sphere(m, (1.65, 1.35, 8.6), .34), rbox(m, (1.9, 1.5, -8.6), (.16, .4, .3), .06)); t = np.maximum(np.abs(y - 4.25) - .17, np.abs(z) - 99)
-        hw = {'hatch': 1.60, 'pickup': 1.78, 'van': 1.80, 'bus': 2.2}[kind]; by = .62 if kind != 'bus' else .85; t = np.minimum(t, np.maximum(np.abs(y - by) - .20, L - .13 - np.abs(z))); return np.stack([g, t, l], -1)
-    return fn, marks, L
-def carjob(k):
-    fn, marks, L = car(k); W, H = (2.1, 3.1) if k == 'hatch' else ((2.25, 3.5) if k == 'pickup' else ((2.3, 4.3) if k == 'van' else (2.8, 7.2))); return fn, (-W, -.1, -L - .4), (W, H, L + .4), {'bus': .10}.get(k, .06), {'hatch': 5200, 'pickup': 5600, 'van': 5000, 'bus': 6500}[k], marks
+    return (lambda p: shape(p)[1]), L
+def lathe_wheel(x0, y0, z0, R, side, n):
+    """One clean tyre with a dished hub, standing just proud of the bodywork."""
+    prof = [(-.44, .90), (-.36, 1.), (-.08, 1.), (.0, .95), (.04, .84), (.04, .64), (-.03, .58), (-.03, .22), (.03, .16), (.03, .0)]; P, N, T = [], [], []
+    for j, ((xa, ra), (xb, rb)) in enumerate(zip(prof[:-1], prof[1:])):
+        d = np.array([xb - xa, (rb - ra) * R]); m = np.array([-d[1], d[0]]) / np.linalg.norm(d); k = len(P)      # profile normal: (along the axle, outwards)
+        for i in range(n + 1):
+            t = i / n * 2 * np.pi; c, q = np.cos(t), np.sin(t)
+            for xx, rr in ((xa, ra), (xb, rb)): P.append((x0 + side * xx, y0 + c * rr * R, z0 + q * rr * R)); N.append((side * m[0], c * m[1], q * m[1]))
+        for i in range(n): u = k + i * 2; T += [(u, u + 1, u + 3), (u, u + 3, u + 2)]
+    return np.array(P, np.float32), np.array(N, np.float32), np.array(T, np.int64)
+def make_car(name):
+    kind = name.split('_')[0]; low = '_far' in name; body, L = car(kind); WZ, WR = {'hatch': (2.15, .70), 'pickup': (2.75, .82), 'van': (2.75, .78), 'bus': (5.6, 1.0)}[kind]; hw = {'hatch': 1.60, 'pickup': 1.78, 'van': 1.80, 'bus': 2.2}[kind]; by = .62 if kind != 'bus' else .85
+    mz, my = {'hatch': (1.05, 1.62), 'pickup': (1.75, 1.95), 'van': (2.75, 2.1), 'bus': (8.0, 3.2)}[kind]; W, H = (2.1, 3.1) if kind == 'hatch' else ((2.25, 3.5) if kind == 'pickup' else ((2.3, 4.3) if kind == 'van' else (2.8, 7.2))); q = .30 if low else 1.; PI_ = PAINT
+    parts = [(body, (-W, -.1, -L - .4), (W, H, L + .4), {'bus': .10}.get(kind, .06), int({'hatch': 3000, 'pickup': 3900, 'van': 2600, 'bus': 3200}[kind] * q), 1.)]
+    for s in (1, -1):
+        parts.append((lambda p, s=s: rbox(p, (0, by, s * (L - .02)), (hw - .10, .17, .20), .13), (-hw - .1, by - .3, s * L - .4), (hw + .1, by + .3, s * L + .4), .05, 60 if low else 240, 1.))
+        parts.append((lambda p, s=s: ellipsoid(p, (s * (hw + .14), my, mz), (.20, .17, .12)), (min(s * (hw - .2), s * (hw + .5)), my - .3, mz - .3), (max(s * (hw - .2), s * (hw + .5)), my + .3, mz + .3), .04, 26 if low else 70, 1.))
+    whole = lambda p: np.minimum(body(p), np.minimum(parts[1][0](p), parts[3][0](p))); P, N, K, U, T = [], [], [], [], []; n0 = 0
+    def put(p, nr, t, c, tint):
+        nonlocal n0; ao = np.ones(len(p))
+        for s, w in [(.15, .3), (.42, .3), (.9, .25)]: ao -= sat((s - np.minimum(whole(p + nr * s), p[:, 1] + nr[:, 1] * s + .02)) / s) * w
+        c = np.tile(np.asarray(c, np.float32), (len(p), 1)); c[:, :3] *= (.35 + .65 * sat(ao))[:, None]; P.append(p); N.append(nr); K.append(c); U.append(np.stack([np.full(len(p), tint, np.float32), np.zeros(len(p), np.float32)], -1)); T.append(t + n0); n0 += len(p)
+    for f, a, b, h, n, tint in parts: vs, fs = march(f, a, b, h); p, t = remesh(vs, fs, n); p = project(f, p, 5); nr = norm(grad(f, p, .004)); put(p, nr, fix_winding(p, t, nr), PI_, tint)
+    for s in (1, -1):
+        for z in (WZ, -WZ + (.4 if kind == 'bus' else 0)): p, nr, t = lathe_wheel(s * (hw + .12), WR, z, WR, s, 12 if low else 24); put(p, nr, fix_winding(p, t, nr), RUBBER, 0.)
+    p = np.concatenate(P).astype(np.float32); return name, p, np.concatenate(N).astype(np.float32), np.concatenate(K).astype(np.float32), np.concatenate(U), np.zeros((len(p), 2), np.float32), np.concatenate(T)[:, ::-1]
 
 # ------------------------------------------------------------------------------------------------ street furniture (y=0 is the ground)
 def tintable(c, a=.5): return np.append(C(c)[:3], a).astype(np.float32)
@@ -142,10 +139,10 @@ def person(who):
         lg = (lambda p: np.where(xyz(p)[1] < .30, SHOE, LEGS if who in ('dad', 'suit') else SKIN).astype(np.float32))
         add(lj, lambda p, s=s: smin(capsule(p, (s * .21, 1.28, 0), (s * .22, .24, 0), .20 if who in ('dad', 'suit') else .14, .13 if who in ('dad', 'suit') else .10), smax(ellipsoid(p, (s * .23, .10, .13), (.17, .16, .33)), -p[..., 1], .03), .05), lg, (min(-s * .02, s * .5), -.05, -.4), (max(-s * .02, s * .5), 1.55, .6), 190)
     return P
-def make_person(who):
+def make_person(who, less=1.):
     V, N, K, U, T = [], [], [], [], []; n0 = 0
     for limb, f, g, lo, hi, n, h in person(who):
-        vs, fs = march(f, lo, hi, h); p, t = remesh(vs, fs, n); p = project(f, p, 4); nr = norm(grad(f, p, .004)); t = fix_winding(p, t, nr); c = np.tile(C('ffffff', .3), (len(p), 1)); r = np.zeros(len(p), np.float32)
+        vs, fs = march(f, lo, hi, h); p, t = remesh(vs, fs, max(int(n * less), 26)); p = project(f, p, 4); nr = norm(grad(f, p, .004)); t = fix_winding(p, t, nr); c = np.tile(C('ffffff', .3), (len(p), 1)); r = np.zeros(len(p), np.float32)
         if isinstance(g, str): d = length((mirror(p) - v(.155, 2.85, .45))[..., :2]); c = cmix(C('fffdf8', .9), C('0c0a0c', .95), sstep(.066, .046, d)); r[:] = 0
         elif callable(g): r = g(p)
         elif isinstance(g, np.ndarray): c = np.tile(g, (len(p), 1))
@@ -183,17 +180,17 @@ KITS = ['picket', 'boards', 'shed', 'bench', 'sign', 'shelter']
 J = {'bin': (bin_, (-.85, -.1, -1.0), (.85, 2.3, .95), .05, 900, None), 'hydrant': (hydrant, (-.6, -.05, -.6), (.6, 1.85, .6), .04, 900, None), 'mailbox': (mailbox, (-.5, -.1, -.7), (.55, 2.3, .7), .04, 700, None), 'lamp': (lamp, (-.5, -.1, -.5), (.5, 8.8, 2.9), .07, 900, None),
      'gnome': (gnome, (-.4, -.05, -.4), (.4, 1.25, .45), .028, 900, None), 'flamingo': (flamingo, (-.35, -.05, -.75), (.35, 1.95, .8), .03, 900, None), 'cone': (cone, (-.55, -.05, -.55), (.55, 1.25, .55), .04, 700, None), 'bbq': (bbq, (-.85, -.05, -.85), (.85, 2.0, .85), .04, 900, None), 'ball': (ball, (-.55, -.1, -.55), (.55, 1.0, .55), .035, 900, None),
      'pool': (pool, (-2.4, -.1, -2.4), (2.4, 1.1, 2.4), .08, 1800, None), 'tramp': (tramp, (-2.6, -.1, -2.6), (2.6, 1.45, 2.6), .07, 1500, None), 'rubble_a': (rubble(3, False), (-1, -.75, -1), (1, .8, 1.2), .05, 700, None), 'rubble_b': (rubble(8, True), (-1, -.75, -1), (1, .75, 1), .05, 900, None), 'shoe': (shoe, (-.3, -.05, -.4), (.3, .55, .55), .03, 350, None), 'cap': (cap, (-.65, -.1, -.65), (.65, .6, 1.0), .035, 450, None),
-     **{k: carjob(k) for k in ('hatch', 'pickup', 'van', 'bus')}}
-for k_ in ('hatch', 'pickup', 'van', 'bus'): q_ = J[k_]; J[k_ + '_far'] = (*q_[:4], {'bus': 1500}.get(k_, 1100), q_[5])
+     **{k: None for c in ('hatch', 'pickup', 'van', 'bus') for k in (c, c + '_far')}}
 def make(name):
-    if name in ('dad', 'mum', 'gran', 'suit'): p, nr, c, uv, t = make_person(name); uv2 = np.zeros_like(uv); return name, p, nr, c, uv, uv2, t[:, ::-1]
+    if name.split('_')[0] in ('dad', 'mum', 'gran', 'suit'): p, nr, c, uv, t = make_person(name.split('_')[0], .24 if '_far' in name else 1.); uv2 = np.zeros_like(uv); return name, p, nr, c, uv, uv2, t[:, ::-1]
+    if J[name] is None: return make_car(name)
     fn, a, b, h, n, marks = J[name]; f = lambda q: fn(q).d
     vs, fs = march(f, a, b, h); p, t = remesh(vs, fs, n); p = project(f, p, 5); nr = norm(grad(f, p, .004)); t = fix_winding(p, t, nr); c = fn(p).c.copy(); tint = np.ones(len(p), np.float32) if marks else (c[:, :3].min(1) > .70).astype(np.float32) if name in ('bin', 'mailbox', 'shoe', 'cap') else np.zeros(len(p), np.float32)
     ao = np.ones(len(p)); k = 1. if name in ('gnome', 'flamingo', 'cone', 'shoe', 'cap', 'ball') else 3.
     for s, w in [(.05 * k, .3), (.14 * k, .3), (.3 * k, .25)]: ao -= sat((s - f(p + nr * s)) / s) * w
     c[:, :3] *= (.35 + .65 * sat(ao))[:, None]; mk = marks(p) if marks else np.full((len(p), 3), 9., np.float32); return name, p, nr, c, np.stack([tint, mk[:, 0]], -1), mk[:, 1:], t[:, ::-1]
 if __name__ == '__main__':
-    names = ['bus', 'bus_far', 'dad', 'mum', 'gran', 'suit'] + [k for k in J if k not in ('bus', 'bus_far')]
+    names = ['bus', 'bus_far', 'dad', 'mum', 'gran', 'suit', 'dad_far', 'mum_far', 'gran_far', 'suit_far'] + [k for k in J if k not in ('bus', 'bus_far')]
     if len(sys.argv) > 2: names = sys.argv[2].split(',')
     with Pool(4) as pool_: R = pool_.map(make, names, chunksize=1)
     f4 = lambda a: np.asarray(a, np.float32).tobytes()

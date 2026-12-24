@@ -44,8 +44,8 @@ var beat := 0
 func setup(g: Node, c: City) -> void:
 	game = g; city = c
 	var parts: Dictionary = load("res://assets/city/street.res").get_meta("parts")
-	for k in LOOKS:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = parts[k]; mm.instance_count = mm_n; mm.visible_instance_count = 0
+	for look: String in LOOKS + LOOKS.map(func(l: String) -> String: return l + "_far"):
+		var k := look.get_slice("_", 0); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = parts[look]; mm.instance_count = mm_n; mm.visible_instance_count = 0
 		var m := ShaderMaterial.new(); m.shader = load("res://shaders/person.gdshader")
 		m.set_shader_parameter("grey_hair", k == "gran"); m.set_shader_parameter("suit", k == "suit"); m.set_shader_parameter("cuff", 1.86 if k == "mum" else 1.48); m.set_shader_parameter("belt", 1.32 if k in ["dad", "suit"] else 0.0); m.set_shader_parameter("bare_legs", k in ["mum", "gran"])
 		var v := MultiMeshInstance3D.new(); v.multimesh = mm; v.material_override = m; v.custom_aabb = AABB(Vector3(-2000, -10, -2000), Vector3(4000, 100, 4000)); add_child(v); views.append(v)
@@ -120,10 +120,11 @@ func _cry(p: Person, wet: bool) -> void:
 	if shout <= 0.0 and p.at.distance_to(city.view_from) < 14.0 + game.cam_dist * 1.4: shout = 1.1; game.hud.floater((WET_CRIES if wet and p.wet else CRIES).pick_random(), p.pos3() + Vector3.UP * 3.9, Color("ffe27a"))
 
 func _draw() -> void:
-	var n := [0, 0, 0, 0]; var reach: float = 60.0 + game.cam_dist * 2.2
+	var n := [0, 0, 0, 0, 0, 0, 0, 0]; var reach: float = 60.0 + game.cam_dist * 2.2; var up2: float = game.cam_dist * game.cam_dist
 	for p in folk:
-		if p.at.distance_to(city.view_from) > reach or n[p.kind] >= mm_n: continue
+		var d2 := p.at.distance_squared_to(city.view_from); var k := p.kind + (4 if d2 + up2 > 1100.0 else 0)
+		if d2 > reach * reach or n[k] >= mm_n: continue
 		var b := Basis(Vector3.UP, p.yaw); var o := Vector3(p.at.x, p.y, p.at.y)
 		if p.roll != 0.0: var c := Vector3(0, 1.6 if p.y > 0.0 else 0.35 * minf(absf(p.roll), 1.0), 0); b = b * Basis(Vector3.RIGHT, p.roll); o += c - b * Vector3(0, 1.6 if p.y > 0.0 else 0.0, 0)
-		var mm := views[p.kind].multimesh; mm.set_instance_transform(n[p.kind], Transform3D(b, o)); mm.set_instance_custom_data(n[p.kind], Color(fmod(p.phase, TAU), p.run, p.panic, p.outfit + (0.5 if p.wet else 0.0))); n[p.kind] += 1
-	for i in 4: views[i].multimesh.visible_instance_count = n[i]
+		var mm := views[k].multimesh; mm.set_instance_transform(n[k], Transform3D(b, o)); mm.set_instance_custom_data(n[k], Color(fmod(p.phase, TAU), p.run, p.panic, p.outfit + (0.5 if p.wet else 0.0))); n[k] += 1
+	for i in 8: views[i].multimesh.visible_instance_count = n[i]; views[i].visible = n[i] > 0

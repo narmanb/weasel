@@ -35,9 +35,12 @@ class Batch:
 	var kind := ""
 	var things: Array[Thing] = []
 	var views: Array[MultiMeshInstance3D] = []     # a mesh may need several parts (trunk + leaves)
-	var far_view: MultiMeshInstance3D
+	var mids: Array[MultiMeshInstance3D] = []      # simpler shape, still casts a shadow
+	var fars: Array[MultiMeshInstance3D] = []      # simpler shape, too far off for its shadow to show
+	var levels: Array = []                         # [views, mids, fars]
 	var reach := 60.0
-	var far_from := 1e9
+	var lod := 1e9                                 # distance from the camera at which the simpler shape takes over
+	func room() -> int: return views[0].multimesh.instance_count
 	var custom := true
 
 const STREET_Z := 46.0
@@ -103,6 +106,8 @@ var back_ := 0
 var promote_wait := 0.0
 var view_from := Vector2.ZERO
 var view_far := 60.0
+var cam_up := 5.0                    # how far the camera hangs back from him
+var shade_far := 40.0
 var flights: Array[Dictionary] = []
 var flight_nodes: Array[MultiMeshInstance3D] = []
 var flight_i := 0
@@ -120,15 +125,17 @@ func setup(g: Garden) -> void:
 	var bark := g.scenery_mat
 	for k: String in KINDS:
 		var d: Dictionary = KINDS[k]; var b := Batch.new(); b.kind = k; var shade: bool = d.r > 0.4
-		if k == "tree": b.views = [_view(g.parts["trunk_far"], bark, true), _view(g.parts["crown_far"], leaf, true)]; b.custom = false; b.reach = 400.0
-		elif k == "hedge": b.views = [_view(g.parts["bush"], bush, true)]; b.custom = false; b.reach = 160.0
-		elif d.has("house"): b.views = [_view(Building.kinds[k + "_low"].mesh, Building.far_mat, true)]; b.reach = 900.0
+		if k == "tree": b.views = [_view(g.parts["trunk_far"], bark, true), _view(g.parts["crown_far"], leaf, true)]; b.mids = [_view(g.parts["trunk_low"], bark, true), _view(g.parts["crown_low"], leaf, true)]; b.fars = [_view(g.parts["trunk_low"], bark, false), _view(g.parts["crown_low"], leaf, false)]; b.custom = false; b.reach = 400.0; b.lod = 52.0
+		elif k == "hedge": b.views = [_view(g.parts["bush"], bush, true)]; b.mids = [_view(g.parts["bush_low"], bush, true)]; b.fars = [_view(g.parts["bush_low"], bush, false)]; b.custom = false; b.reach = 160.0; b.lod = 34.0
+		elif d.has("house"): b.views = [_view(Building.kinds[k + "_low"].mesh, Building.far_mat, true)]; b.fars = [_view(Building.kinds[k + "_low"].mesh, Building.far_mat, false)]; b.reach = 900.0
 		elif kit.has(k): b.views = [_view(kit[k].mesh, kit_mat, shade)]; b.reach = 90.0 if d.r < 2.0 else 160.0; mats[k] = kit_mat
 		else:
 			var m := g.mat("res://shaders/street.gdshader")
-			if WHEELS.has(k): m.set_shader_parameter("wheel", WHEELS[k])
+			if WHEELS.has(k): m.set_shader_parameter("wheel", WHEELS[k]); m.set_shader_parameter("car", WHEELS.keys().find(k) + 1)
 			mats[k] = m; b.views = [_view(street_parts[k], m, shade)]; b.reach = clampf(d.r * 65.0, 35.0, 200.0)
-			if street_parts.has(k + "_far"): b.far_view = _view(street_parts[k + "_far"], m, true); b.far_from = 42.0; b.reach = 320.0
+			if street_parts.has(k + "_far"): b.mids = [_view(street_parts[k + "_far"], m, true)]; b.fars = [_view(street_parts[k + "_far"], m, false)]; b.lod = 48.0; b.reach = 320.0
+		if b.fars.is_empty() and shade: b.fars = [_view(b.views[0].multimesh.mesh, b.views[0].material_override, false)]
+		b.levels = [b.views, b.mids, b.fars]
 		batches[k] = b; order.append(b)
 	for i in 8:
 		var v := _view(null, null, true); v.multimesh.instance_count = 1; v.visible = false; flight_nodes.append(v)
@@ -154,7 +161,7 @@ func _backdrop() -> void:
 					_spot(spots, part, "trunk", spots[part]["tree"][-1][0], Color.WHITE)
 	for part: Vector2i in spots:
 		for kind: String in spots[part]:
-			var l: Array = spots[part][kind]; var v := (_view(garden.parts["crown_far"], batches["tree"].views[1].material_override, false) if kind == "tree" else (_view(garden.parts["trunk_far"], garden.scenery_mat, false) if kind == "trunk" else _view(Building.kinds[kind + "_low"].mesh, Building.far_mat, false)))
+			var l: Array = spots[part][kind]; var v := (_view(garden.parts["crown_low"], batches["tree"].views[1].material_override, false) if kind == "tree" else (_view(garden.parts["trunk_low"], garden.scenery_mat, false) if kind == "trunk" else _view(Building.kinds[kind + "_low"].mesh, Building.far_mat, false)))
 			v.multimesh.instance_count = l.size(); var box := AABB(l[0][0].origin, Vector3.ZERO)
 			for i in l.size(): v.multimesh.set_instance_transform(i, l[i][0]); v.multimesh.set_instance_custom_data(i, l[i][1]); box = box.expand(l[i][0].origin)
 			v.custom_aabb = box.grow(16.0); v.visible = false; backdrop.append(v)
@@ -170,10 +177,9 @@ func _view(mesh: Mesh, m: Material, shadow: bool) -> MultiMeshInstance3D:
 	if not shadow: v.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(v); return v
 
-func _grow(b: Batch) -> void:
-	var n := b.things.size() + 12
-	for v in b.views: v.multimesh.instance_count = n; v.multimesh.visible_instance_count = 0
-	if b.far_view: b.far_view.multimesh.instance_count = n; b.far_view.multimesh.visible_instance_count = 0
+func _grow(b: Batch, spare := 12) -> void:
+	for l: Array in b.levels:
+		for v: MultiMeshInstance3D in l: v.multimesh.instance_count = b.things.size() + spare; v.multimesh.visible_instance_count = 0
 
 # ------------------------------------------------------------------------------------ street plan
 
@@ -302,44 +308,41 @@ func xform(t: Thing) -> Transform3D:
 
 func _lift(t: Thing) -> float: return (0.45 * t.sc if t.kind.begins_with("rubble") else (0.22 * t.sc if t.kind == "tree" else 0.0)) * (1.0 - t.flat_)
 
+const LEVEL := 100000                               # a thing's slot is level * LEVEL + place in that level's list
 func _pack(b: Batch) -> void:
-	var n := 0; var nf := 0; var reach := maxf(minf(b.reach, view_far), 0.0); var tiny: float = view_far * 0.0035
+	var n := [0, 0, 0]; var reach := minf(b.reach, view_far); var tiny: float = view_far * 0.0035; var low := not b.mids.is_empty(); var shades := not b.fars.is_empty(); var up2 := cam_up * cam_up; var lod2 := b.lod * b.lod
 	for t in b.things:
 		t.slot = -1
 		if t.r < tiny or (t.home and t.home.state != Building.GONE): continue
 		var d := t.at.distance_to(view_from)
 		if d > reach + t.hit: continue
-		var x := xform(t)
-		if b.far_view and d > b.far_from:
-			b.far_view.multimesh.set_instance_transform(nf, x); b.far_view.multimesh.set_instance_custom_data(nf, _data(t)); t.slot = -2 - nf; nf += 1
-		else:
-			for v in b.views:
-				v.multimesh.set_instance_transform(n, x)
-				if b.custom: v.multimesh.set_instance_custom_data(n, _data(t))
-			t.slot = n; n += 1
-	for v in b.views: v.multimesh.visible_instance_count = n
-	if b.far_view: b.far_view.multimesh.visible_instance_count = nf
+		var l := 0
+		if shades and d > shade_far + t.hit: l = 2
+		elif low and d * d + up2 > lod2: l = 1
+		var x := xform(t); var i: int = n[l]
+		for v: MultiMeshInstance3D in b.levels[l]:
+			v.multimesh.set_instance_transform(i, x)
+			if b.custom: v.multimesh.set_instance_custom_data(i, _data(t))
+		t.slot = l * LEVEL + i; n[l] += 1
+	for l in 3:
+		for v: MultiMeshInstance3D in b.levels[l]: v.multimesh.visible_instance_count = n[l]; v.visible = n[l] > 0
 
 func _data(t: Thing) -> Color: return Color(t.tint.r, t.tint.g, t.tint.b, 1.0 if KINDS[t.kind].has("house") or kit.has(t.kind) else 0.0)
 
 func _show(t: Thing, hide := false) -> void:
 	if t.slot == -1: return
 	var x := Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -50, 0)) if hide else xform(t)
-	if t.slot <= -2: t.batch.far_view.multimesh.set_instance_transform(-2 - t.slot, x)
-	else:
-		for v in t.batch.views: v.multimesh.set_instance_transform(t.slot, x)
+	for v: MultiMeshInstance3D in t.batch.levels[t.slot / LEVEL]: v.multimesh.set_instance_transform(t.slot % LEVEL, x)
 	if hide: t.slot = -1
 
 func _room(b: Batch) -> void:                       # more rubble than expected? make space
-	if b.things.size() < b.views[0].multimesh.instance_count: return
-	for v in b.views: v.multimesh.instance_count = b.things.size() + 40
-	_pack(b)
+	if b.things.size() >= b.room(): _grow(b, 60); _pack(b)
 
 # ------------------------------------------------------------------------------------ every frame
 
 func tick(dt: float, w: Weasel, cam: Camera3D, cam_dist: float) -> void:
 	var here := w.chain[Weasel.TRUNK]
-	view_from = here; view_far = clampf(cam_dist * 9.0, 130.0, 1200.0)
+	view_from = here; view_far = clampf(cam_dist * 9.0, 130.0, 1200.0); cam_up = cam_dist; shade_far = cam_dist * 1.75 + 6.0
 	close = around(w.chain[20], w.body_length() * 0.55 + w.unit * 9.0)
 	var work := 0
 	while work < 110: work += order[turn_].things.size() + 12; _pack(order[turn_]); turn_ = (turn_ + 1) % order.size()       # a little filing every frame
@@ -440,11 +443,10 @@ func shove(t: Thing, v: Vector2, hop := 0.0) -> void:
 func drop(kind: String, at: Vector3, sc: float, v: Vector3, tint := Color.WHITE) -> Thing:
 	var t := add(kind, Vector2(at.x, at.z), randf() * TAU, sc, tint); t.y = maxf(at.y, 0.05); t.vel = Vector2(v.x, v.z); t.vy = v.y; t.spin = Vector3(randf_range(-7, 7), randf_range(-4, 4), randf_range(-7, 7)); stir(t)
 	_room(t.batch); var b := t.batch
-	if t.slot == -1 and t.at.distance_to(view_from) < b.reach:
-		var n := b.views[0].multimesh.visible_instance_count
-		if n < b.views[0].multimesh.instance_count:
-			for q in b.views: q.multimesh.visible_instance_count = n + 1; q.multimesh.set_instance_custom_data(n, _data(t))
-			t.slot = n; _show(t)
+	var n := b.views[0].multimesh.visible_instance_count
+	if t.slot == -1 and n < b.room() and t.at.distance_to(view_from) < b.reach:
+		for q in b.views: q.visible = true; q.multimesh.visible_instance_count = n + 1; q.multimesh.set_instance_custom_data(n, _data(t))
+		t.slot = n; _show(t)
 	return t
 
 ## Pushes a small round thing (a person, a mouse) out of walls, fences and parked cars.

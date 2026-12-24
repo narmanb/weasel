@@ -170,6 +170,15 @@ def foliage(seed, blobs, n, size):
         T += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
     return np.array(P, np.float32), np.array(N, np.float32), np.array(U, np.float32), np.array(K, np.float32), np.array(T, np.int32)
 
+def stick():
+    """A six-sided trunk for trees too far away to have bark."""
+    P = []; N = []; T = []
+    for y, r in [(-.2, .34), (.9, .20), (3.2, .13)]:
+        for i in range(6): a = i / 6 * 2 * np.pi; P.append((np.cos(a) * r, y, np.sin(a) * r)); N.append((np.cos(a), .1, np.sin(a)))
+    for j in range(2):
+        for i in range(6): a = j * 6 + i; b = j * 6 + (i + 1) % 6; T += [(a, b, b + 6), (a, b + 6, a + 6)]
+    return np.array(P, np.float32), np.array(N, np.float32), None, np.array([(.075, .045, .025, 1)] * len(P), np.float32), np.array(T, np.int32)
+
 if __name__ == '__main__':
     out = sys.argv[1]; only = sys.argv[2].split(',') if len(sys.argv) > 2 else list(JOBS)
     with Pool(4) as pool: R = pool.map(make, sorted(only, key=lambda k: -JOBS[k][4]), chunksize=1)
@@ -177,6 +186,7 @@ if __name__ == '__main__':
         L = [(n, p, nr, None, c, t) for n, p, nr, c, t in R]
         crown = [(0, 3.6, 0, 1.15), (.95, 3.1, .3, .85), (-.85, 3.2, -.35, .9), (.15, 3.0, -.95, .8), (-.2, 3.05, .95, .85), (.3, 4.4, .1, .75), (-.5, 4.1, .4, .7)]
         L.append(('crown',) + foliage(1, crown, 1700, .27)); L.append(('crown_far',) + foliage(7, crown, 620, .40)); bush = [(0, .45, 0, .62), (.55, .36, .15, .45), (-.5, .38, -.1, .48), (.1, .34, .5, .42), (-.1, .36, -.5, .42)]; L.append(('bush',) + foliage(2, bush, 400, .19))
+        L.append(('crown_low',) + foliage(3, crown, 190, .74)); L.append(('bush_low',) + foliage(4, bush, 80, .36)); L.append(('trunk_low',) + stick())
         fh.write(struct.pack('<i', len(L)))
         for n, p, nr, uv, c, t in L:
             fh.write(n.encode().ljust(16, b'\0') + struct.pack('<iii', len(p), len(t), uv is not None)); fh.write(p.astype(np.float32).tobytes() + nr.tobytes() + c.tobytes() + (uv.tobytes() if uv is not None else b'') + t.tobytes())
