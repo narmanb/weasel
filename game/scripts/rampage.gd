@@ -22,8 +22,11 @@ var rock_i := 0
 var geyser: CPUParticles3D
 var falling: Array[Building] = []
 var fall_puff := 0.0
+var boast := 0.0
+var scar_mat: ShaderMaterial
 
 func setup(g: Node) -> void:
+	scar_mat = g.garden.mat("res://shaders/scar.gdshader"); scar_mat.set_shader_parameter("mats", load("res://assets/textures/materials.png"))
 	game = g; w = g.weasel; city = City.new(); add_child(city); city.setup(g.garden); crowd = Crowd.new(); add_child(crowd); add_child(aim)
 	city.building_ready.connect(func(b: Building) -> void: b.crumbled.connect(_crumb); b.falling.connect(_falls); b.landed.connect(_lands))
 	var puff: Mesh = g.puffs[0].mesh; var parts: Dictionary = city.street_parts
@@ -44,7 +47,7 @@ func tick(dt: float) -> void:
 	city.tick(dt, w, game.cam, game.cam_dist)
 	crowd.tick(dt, w)
 	gnaw_wait -= dt; crush_wait -= dt; crunch_wait -= dt; smash_wait -= dt; gnawing = maxf(gnawing - dt, 0.0)
-	fall_puff -= dt
+	fall_puff -= dt; boast -= dt
 	if fall_puff <= 0.0 and not falling.is_empty():
 		fall_puff = 0.22
 		for b in falling:
@@ -105,12 +108,17 @@ func eat_person(p: Crowd.Person) -> void:
 ## A really good burp brings a few of them back up.
 func burped() -> void:
 	if crowd.belly.is_empty(): return
-	var m := w.mouth_pos(); var f := w.forward(); var k := 9.0 + w.unit * 14.0
-	for i in mini(crowd.belly.size(), randi_range(1, 3)):
-		var p: Crowd.Person = crowd.belly.pop_front(); p.wet = true; p.at = Vector2(m.x, m.z) + f * w.unit; p.y = maxf(m.y - 1.5, 0.3); p.down = 0.0; p.panic = 1.0; p.safe = 3.0
-		var a := f.rotated(randf_range(-0.5, 0.5)); crowd.launch(p, Vector3(a.x * k, randf_range(11, 16) + w.unit * 4.0, a.y * k)); crowd.folk.append(p)
+	var n := mini(crowd.belly.size(), randi_range(1, 3)); game._puff(w.mouth_pos(), 8, w.unit * 1.2, Color(0.80, 0.95, 0.80, 0.5))
+	for i in n: get_tree().create_timer(0.05 + i * 0.22).timeout.connect(_ptoo.bind(i - (n - 1) * 0.5, i == n - 1))
 	while crowd.belly.size() > 8: crowd.belly.pop_front()
-	game.hud.note("Oh. They're fine."); Sfx.play("pop", -2.0, 0.8); Sfx.any("scream", 4, -6.0, 1.1); game._puff(m, 8, w.unit * 1.2, Color(0.80, 0.95, 0.80, 0.5))
+
+func _ptoo(side: float, last: bool) -> void:
+	if crowd.belly.is_empty(): return
+	var m := w.mouth_pos(); var f := w.forward(); var k := randf_range(8.0, 11.0) + w.unit * 13.0; var p: Crowd.Person = crowd.belly.pop_front()
+	p.wet = true; p.at = Vector2(m.x, m.z) + f * w.unit; p.y = maxf(m.y - 1.5, 0.3); p.down = 0.0; p.panic = 1.0; p.safe = 3.0; w.jaw = 0.9
+	var a := f.rotated(side * 0.42 + randf_range(-0.12, 0.12)); crowd.launch(p, Vector3(a.x * k, randf_range(11, 15) + w.unit * 4.0, a.y * k)); crowd.folk.append(p)
+	Sfx.play("pop", -2.0, randf_range(0.75, 0.95)); Sfx.any("scream", 4, -6.0, 1.1)
+	if last: game.hud.note("Oh. They're fine.")
 
 # ----------------------------------------------------------------------------------------- walls
 
@@ -253,11 +261,13 @@ func _lands(b: Building, pts: PackedVector3Array, power: float) -> void:
 			if f.at.distance_to(p2) < h.length() + 5.0 and f.y <= 0.0: var e := (f.at - p2).normalized() * randf_range(8, 15); crowd.launch(f, Vector3(e.x, randf_range(10, 17), e.y))
 	_scar(pts[0], h * 1.02, b.rotation.y)
 	house_bill += 1
-	if not tall: game.hud.toast(["HOUSE DOWN!", "DEMOLISHED!", "OPEN PLAN!", "NO MORE MORTGAGE!"][house_bill % 4] if b.kind != "shop" else "BAKERY CLOSED!")
+	if house_bill % 10 == 0: game.hud.note("%d buildings and counting" % house_bill)
+	if not tall and (boast <= 0.0 or b.kind == "shop"):
+		boast = 6.0; game.hud.toast(["HOUSE DOWN!", "DEMOLISHED!", "OPEN PLAN!", "NO MORE MORTGAGE!"][house_bill % 4] if b.kind != "shop" else "BAKERY CLOSED!")
 	crowd.scare(b.center(), 80.0)
 
 func _scar(at: Vector3, h: Vector2, rot: float) -> void:
-	var q := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = h * 2.3; q.mesh = p; q.material_override = city.garden.mat("res://shaders/scar.gdshader"); q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; q.position = Vector3(at.x, 0.03, at.z); q.rotation.y = rot; add_child(q)
+	var q := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = h * 2.3; q.mesh = p; q.material_override = scar_mat; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; q.position = Vector3(at.x, 0.03, at.z); q.rotation.y = rot; add_child(q)
 
 # ----------------------------------------------------------------------------------------- mess
 

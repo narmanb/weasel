@@ -48,8 +48,8 @@ void fragment() {
 	vec3 c = COLOR.rgb * v_c[g];
 	if (v_limb == 7) { float d = distance(vec2(abs(v_o.x), y), vec2(0.155, 2.85)), w = fwidth(d); c = mix(vec3(0.92, 0.90, 0.86), vec3(0.01), clamp((0.058 - d) / w + 0.5, 0.0, 1.0)); c = mix(c, vec3(1.0), clamp((0.016 - distance(vec2(abs(v_o.x), y), vec2(0.172, 2.872))) / w + 0.5, 0.0, 1.0)); }
 	if (v_limb == 1 && g == 3 && v_o.z > 0.2) c = mix(c, c * vec3(1.15, 0.62, 0.58), smoothstep(0.13, 0.05, distance(abs(v_o.xy), vec2(0.27, 2.66))) * 0.6);     // rosy cheeks
-	ALBEDO = mix(c, c * 0.62 + vec3(0.07, 0.10, 0.05), v_wet);
-	ROUGHNESS = mix(mix(0.92, 0.30, v_gloss * float(g == 0)), 0.12, v_wet); SPECULAR = mix(0.25, 0.9, v_wet);
+	ALBEDO = mix(c, c * 0.72 + vec3(0.03, 0.06, 0.02), v_wet);
+	ROUGHNESS = mix(mix(0.92, 0.30, v_gloss * float(g == 0)), 0.30, v_wet); SPECULAR = mix(0.25, 0.6, v_wet);
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0); EMISSION = c * rim * 0.22;
 }
